@@ -88,7 +88,7 @@ export abstract class Provider {
 
     // Cache system
     private cache = new Map<string, CacheEntry<unknown>>();
-    private cacheConfig: Required<CacheConfig>;
+    private cacheConfig: Required<Omit<CacheConfig, "enabledMethods">> & Pick<CacheConfig, "enabledMethods">;
 
     // Retry system
     private retryConfig: Required<RetryConfig>;
@@ -134,7 +134,10 @@ export abstract class Provider {
         this.cacheConfig = {
             ttl: this.config.cache?.ttl ?? 60000,
             maxSize: this.config.cache?.maxSize ?? 1000,
-            enabledMethods: this.config.cache?.enabledMethods ?? this.getReadOnlyMethods(),
+            // Subclass method sets are field initializers and do not exist
+            // until super() returns. Resolve the optional default at request
+            // time instead of calling a virtual method in this constructor.
+            enabledMethods: this.config.cache?.enabledMethods,
             customTtl: this.config.cache?.customTtl ?? new Map(),
         };
 
@@ -408,10 +411,13 @@ export abstract class Provider {
         headers?: Record<string, string>,
         signal?: AbortSignal
     ): Promise<T> {
-        const isReadOperation = this.getReadOnlyMethods().has(method);
+        const readOnlyMethods = this.getReadOnlyMethods();
+        const isReadOperation = readOnlyMethods.has(method);
+        const shouldCache = isReadOperation && this.config.cache &&
+            (this.cacheConfig.enabledMethods ?? readOnlyMethods).has(method);
 
         // Try cache first for read operations
-        if (isReadOperation && this.config.cache && this.cacheConfig.enabledMethods.has(method)) {
+        if (shouldCache) {
             const cacheKey = this.getCacheKey(method, params);
             const cachedResult = this.getFromCache<T>(cacheKey);
             if (cachedResult !== null) {
@@ -448,7 +454,7 @@ export abstract class Provider {
                 }
 
                 // Cache successful read operations
-                if (isReadOperation && this.config.cache && this.cacheConfig.enabledMethods.has(method)) {
+                if (shouldCache) {
                     const cacheKey = this.getCacheKey(method, params);
                     this.setCache(cacheKey, result, method);
                 }
@@ -479,6 +485,14 @@ export abstract class Provider {
                 // Wait before retry
                 const delay = this.calculateRetryDelay(attempt);
                 await this.sleep(delay);
+
+                // A read retry must use the health state updated by the failed
+                // attempt, not the URL selected before the retry loop. Keep
+                // write retry behavior and the existing attempt budget intact.
+                if (isReadOperation && this.urls.length > 1 && this.config.multiProvider &&
+                    this.multiProviderConfig.strategy !== "parallel-first") {
+                    url = this.selectProvider();
+                }
             }
         }
 
