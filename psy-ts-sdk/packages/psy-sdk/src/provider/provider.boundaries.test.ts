@@ -36,6 +36,8 @@ const fixtures: Fixture[] = [
     },
 ];
 const success = (result: unknown) => ({ statusCode: 200, body: JSON.stringify({ jsonrpc: "2.0", id: "1", result }) });
+const nativeFetchFailure = (cause: { code: string; message?: string }) =>
+    Object.assign(new TypeError("fetch failed"), { cause });
 const primary = "https://primary.invalid";
 const secondary = "https://secondary.invalid";
 const retryConfig: ClientConfig = {
@@ -156,6 +158,36 @@ describe.each(fixtures)("$name same-call read failover", (fixture) => {
             provider.destroy();
         }
     });
+    test.each(["ECONNREFUSED", "ECONNRESET"])(
+        "fails over within the call when native fetch reports %s only on error.cause",
+        async (code) => {
+            const requests: string[] = [];
+            const sendRequest = jest.fn(async (request: ISimpleHTTPRequest) => {
+                requests.push(request.url);
+                if (request.url === primary) throw nativeFetchFailure({ code });
+                return success(fixture.result);
+            });
+            const { provider, read } = fixture.create([primary, secondary], retryConfig, { sendRequest });
+            try {
+                await expect(read()).resolves.toEqual(fixture.result);
+                expect(requests).toEqual([primary, secondary]);
+            } finally {
+                provider.destroy();
+            }
+        }
+    );
+    test("does not retry a native fetch failure whose cause is not a configured network error", async () => {
+        const sendRequest = jest.fn(async (_request: ISimpleHTTPRequest) => {
+            throw nativeFetchFailure({ code: "ERR_INVALID_URL", message: "Invalid URL" });
+        });
+        const { provider, read } = fixture.create([primary, secondary], retryConfig, { sendRequest });
+        try {
+            await expect(read()).rejects.toThrow("fetch failed");
+            expect(sendRequest).toHaveBeenCalledTimes(1);
+        } finally {
+            provider.destroy();
+        }
+    });
     test.each([
         { error: "ECONNRESET", attempts: 1 },
         { error: "invalid request parameters", attempts: 2 },
@@ -200,6 +232,23 @@ test("does not add endpoint replay or caching to existing write retry behavior (
         ).rejects.toThrow("ECONNRESET");
         expect(requests).toEqual([primary, primary]);
         expect(provider.getCacheStats().size).toBe(0);
+    } finally {
+        provider.destroy();
+    }
+});
+
+test("does not replay a write when native fetch reports a reset only on error.cause (synthetic transport only)", async () => {
+    const requests: string[] = [];
+    const sendRequest = jest.fn(async (request: ISimpleHTTPRequest) => {
+        requests.push(request.url);
+        throw nativeFetchFailure({ code: "ECONNRESET" });
+    });
+    const provider = new CoordinatorEdgeRpcProvider([primary, secondary], retryConfig, { sendRequest });
+    try {
+        await expect(
+            provider.registerUser({ fingerprint: "synthetic", public_key_param: "synthetic" })
+        ).rejects.toThrow("fetch failed");
+        expect(requests).toEqual([primary]);
     } finally {
         provider.destroy();
     }

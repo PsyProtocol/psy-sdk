@@ -331,11 +331,21 @@ export abstract class Provider {
     /**
      * Check if error is retryable
      */
-    private isRetryableError(error: any): boolean {
+    private isRetryableError(error: any, inspectCause = false): boolean {
         if (!error) return false;
 
-        const errorMessage = error.message || error.toString();
-        return this.retryConfig.retryableErrors.some((retryableError) => errorMessage.includes(retryableError));
+        const candidates: string[] = [error.message || error.toString()];
+        // Native fetch reports connection failures as `TypeError: fetch failed` with the
+        // errno only on `cause`. Writes stay message-only so a reset that may have reached
+        // the node is not replayed.
+        if (inspectCause) {
+            for (const value of [error.code, error.cause?.code, error.cause?.message]) {
+                if (typeof value === "string") candidates.push(value);
+            }
+        }
+        return this.retryConfig.retryableErrors.some((retryableError) =>
+            candidates.some((candidate) => candidate.includes(retryableError))
+        );
     }
 
     /**
@@ -478,7 +488,7 @@ export abstract class Provider {
                 }
 
                 // Check if we should retry
-                if (attempt === this.retryConfig.maxAttempts - 1 || !this.isRetryableError(error)) {
+                if (attempt === this.retryConfig.maxAttempts - 1 || !this.isRetryableError(error, isReadOperation)) {
                     break;
                 }
 
