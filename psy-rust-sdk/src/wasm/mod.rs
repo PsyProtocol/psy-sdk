@@ -2811,10 +2811,11 @@ impl WasmRpcServer {
             return Err(JsError::new("multisig trace fingerprint mismatch"));
         }
 
-        let circuit = self.wallet_session.wallet.get_multisig_circuit().map_err(|e| {
-            JsError::new(&format!("Multisig circuit unavailable: {}", e))
-        })?;
-        if circuit.get_fingerprint() != step.fingerprint {
+        let multisig_fingerprint = psy_prover::wallet::memory_wallet::get_multisig_fingerprint::<F>()
+            .map_err(|e| {
+                JsError::new(&format!("Multisig circuit unavailable: {}", e))
+            })?;
+        if multisig_fingerprint != step.fingerprint {
             return Err(JsError::new("multisig verifier fingerprint mismatch"));
         }
         let saved_verifier = step
@@ -2822,7 +2823,9 @@ impl WasmRpcServer {
             .to_verifier_data::<C, D>();
         let saved_bytes = bincode::serialize(&saved_verifier)
             .map_err(|e| JsError::new(&format!("Serialize multisig saved verifier: {}", e)))?;
-        let circuit_bytes = bincode::serialize(circuit.get_verifier_config_ref())
+        let trusted_verifier = psy_prover::signature::users::multisig_user::trusted_multisig_verifier()
+            .map_err(|e| JsError::new(&format!("Multisig verifier unavailable: {}", e)))?;
+        let circuit_bytes = bincode::serialize(&trusted_verifier)
             .map_err(|e| JsError::new(&format!("Serialize multisig circuit verifier: {}", e)))?;
         if saved_bytes != circuit_bytes {
             return Err(JsError::new("multisig saved verifier differs from circuit"));
