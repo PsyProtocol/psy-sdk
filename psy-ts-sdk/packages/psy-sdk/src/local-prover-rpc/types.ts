@@ -71,6 +71,7 @@ interface AltVerifierOnlyCircuitData {
 }
 
 export interface PrivateTransferClaimRaw {
+    note_commitment: [string, string, string, string];
     note_proof?: Uint8Array;
     note_proof_bincode_b64?: string;
     nullifier: [string, string, string, string];

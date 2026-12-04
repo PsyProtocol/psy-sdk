@@ -149,7 +149,7 @@ export class WasmRpcServer {
      * Returns the submitted tx's end-user-leaf hash (hex QHashOut) after a newer
      * checkpoint reaches the submitted end nonce.
      */
-    exec_claim_with_external_proof_json(pk_hash: string, note_proof_bincode_b64: string, nullifier_json: string, owner_json: string, amount: string, user_tree_root_json: string, checkpoint_id: string, note_root_slot: string, contract_id: string, random0: string, random1: string, note_proof_fingerprint_json?: string | null, note_verifier_data_json?: string | null): Promise<string>;
+    exec_claim_with_external_proof_json(pk_hash: string, note_proof_bincode_b64: string, nullifier_json: string, note_commitment_json: string, owner_json: string, amount: string, user_tree_root_json: string, checkpoint_id: string, note_root_slot: string, contract_id: string, random0: string, random1: string, note_proof_fingerprint_json?: string | null, note_verifier_data_json?: string | null): Promise<string>;
     exec_contract_call_json(pk_hash: string, call_data_json: string): Promise<string>;
     exec_contract_call_with_trace_json(pk_hash: string, call_data_json: string): Promise<string>;
     /**

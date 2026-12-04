@@ -679,6 +679,7 @@ impl WasmRpcServer {
             #[serde(default)]
             note_proof: Option<serde_json::Value>,
             nullifier: [String; 4],
+            note_commitment: [String; 4],
             owner: [String; 4],
             amount: String,
             user_tree_root: [String; 4],
@@ -864,6 +865,7 @@ impl WasmRpcServer {
 
                     let claim = PrivateTransferClaim {
                         nullifier,
+                        note_commitment: parse_u64_arr(input.note_commitment)?,
                         owner,
                         amount,
                         user_tree_root,
@@ -1406,6 +1408,7 @@ impl WasmRpcServer {
         pk_hash: &str,
         note_proof_bincode_b64: &str,
         nullifier_json: &str,
+        note_commitment_json: &str,
         owner_json: &str,
         amount: &str,
         user_tree_root_json: &str,
@@ -1438,6 +1441,7 @@ impl WasmRpcServer {
         let pk_hash = QHashOut::<F>::from_str(pk_hash)
             .map_err(|e| JsError::new(&format!("parse pk_hash: {}", e)))?;
         let nullifier = parse_u64x4(nullifier_json)?;
+        let note_commitment = parse_u64x4(note_commitment_json)?;
         let owner = parse_u64x4(owner_json)?;
         let amount_val: u64 = amount
             .parse()
@@ -1497,6 +1501,7 @@ impl WasmRpcServer {
         //  note_root_slot, random0, random1, ...siblings.flat(), leaf_index]
         let mut inputs: Vec<u64> = Vec::new();
         inputs.extend_from_slice(&nullifier);
+        inputs.extend_from_slice(&note_commitment);
         inputs.extend_from_slice(&owner);
         inputs.push(amount_val);
         inputs.extend_from_slice(&user_tree_root);
@@ -2576,7 +2581,7 @@ impl WasmRpcServer {
             .map_err(|e| JsError::new(&format!("prove error: {}", e)))?;
 
         // Compute nullifier
-        let nullifier = PoseidonHasher::q_hash_many(&nullifier_secret.0.elements);
+        let nullifier = circuit_input.derive_nullifier_hash::<PoseidonHasher>();
 
         // Encode proof as bincode + base64 so callers can reinject it without
         // local circuit common data.
@@ -2597,6 +2602,7 @@ impl WasmRpcServer {
 
         let result = serde_json::json!({
             "nullifier": to_str_arr(nullifier),
+            "note_commitment": to_str_arr(circuit_input.derive_note_commitment::<PoseidonHasher>()),
             "owner": to_str_arr(owner),
             "amount": amount_val.to_string(),
             "user_tree_root": to_str_arr(global_user_tree_root),
@@ -2768,6 +2774,7 @@ impl WasmRpcServer {
         current_header: &psy_data::ups::ups_context_input::UserProvingSessionHeader<F>,
         fingerprint: QHashOut<F>,
     ) -> Result<psy_prover::signature::SignContext, JsError> {
+        use psy_common_circuit::circuits::traits::qstandard::QStandardCircuit;
         use psy_crypto::hash::traits::hasher::FieldQHasher;
         use psy_data::config::store_config::PsyHasher;
 

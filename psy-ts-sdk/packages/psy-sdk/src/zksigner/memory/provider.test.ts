@@ -8,9 +8,9 @@ import { PsyMemoryTransactionSignerProvider } from "./provider";
 // in QHashOut string form — limbs reversed, each as 16-hex big-endian — for
 // stage magic 0x1337CF514544CF69 (localhost/testnet); measured node-side via
 // psy_user_cli get-user-end-cap-common-data.
-const ETH_PERSONAL_FINGERPRINT = "d02a6784ac56e446b2109dff922ce3d49e785be25dac781bb3b1d7770f871513";
-const SECP256K1_FINGERPRINT = "64a459036da31084f2b043e036679592aa85bd9dc8df226fc4519c7e7f1ebf4a";
-const ZK_FINGERPRINT = "2257f7b847ff2a04ad10b596baa1ac3209041a4e15d040de7abcb62fb4d5c89d";
+const ETH_PERSONAL_FINGERPRINT = "c724789e84ef5974c671b4427307528be877562d780255d86531f9fefff62c66";
+const SECP256K1_FINGERPRINT = "f9cb9e69d9f7b5eed6fc1afa1b88ac25f6b34df300174d94948e07e46ae19cd6";
+const ZK_FINGERPRINT = "f741eb9792c88ac9914f550fccdde794ccf30ab2bfc7fd31dcf5d37dfb1356b7";
 
 const networkId: NetworkId = "testnet";
 
@@ -37,7 +37,7 @@ describe("PsyMemoryTransactionSignerProvider held-key fingerprint mapping", () =
         expect(addUser).toHaveBeenCalledWith(expect.any(String), SignType.EthPersonalSECP256K1Sign, ETH_PERSONAL_FINGERPRINT);
     });
 
-    it("leaves the classic secp256k1 held-key fingerprint unchanged", async () => {
+    it("maps the classic secp256k1 held key to the current node fingerprint", async () => {
         const { provider, addUser } = recordingProvider();
         const signerProvider = new PsyMemoryTransactionSignerProvider(provider, networkId);
 
@@ -46,7 +46,7 @@ describe("PsyMemoryTransactionSignerProvider held-key fingerprint mapping", () =
         expect(addUser).toHaveBeenCalledWith(expect.any(String), SignType.SECP256K1Sign, SECP256K1_FINGERPRINT);
     });
 
-    it("leaves the classic zk held-key fingerprint unchanged", async () => {
+    it("maps the zk held key to the current node fingerprint", async () => {
         const { provider, addUser } = recordingProvider();
         const signerProvider = new PsyMemoryTransactionSignerProvider(provider, networkId);
 

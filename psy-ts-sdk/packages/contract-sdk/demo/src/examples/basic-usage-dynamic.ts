@@ -8,7 +8,7 @@ import { SignType } from "@psy-protocol/psy-sdk";
 
 const privateKey = "c71603f33a1144ca7953db0ab48808f4c4055e3364a246c33c18a9786cb0b359";
 const signType = "zk" as SignType;
-const zkFingerprint = "2257f7b847ff2a04ad10b596baa1ac3209041a4e15d040de7abcb62fb4d5c89d";
+const zkFingerprint = "f741eb9792c88ac9914f550fccdde794ccf30ab2bfc7fd31dcf5d37dfb1356b7";
 const contractId = 0;
 
 async function basicUsageDynamicExample() {

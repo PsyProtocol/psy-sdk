@@ -41,6 +41,7 @@ export interface PsyInterpretRequest {
         caller_contract_id?: number | bigint;
         checkpoint_id?: number | bigint;
         nonce?: number | bigint;
+        start_session_user_balance?: number | bigint;
         user_public_key_hash?: [number | bigint, number | bigint, number | bigint, number | bigint];
     };
     initial_state?: {

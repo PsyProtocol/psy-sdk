@@ -46,16 +46,16 @@ class PsyMemoryTransactionSignerProvider implements IPsyTransactionSignerProvide
         // big-endian), for stage magic 0x1337CF514544CF69 (localhost/testnet).
         switch (signType) {
             case SignType.ZKSign:
-                return "2257f7b847ff2a04ad10b596baa1ac3209041a4e15d040de7abcb62fb4d5c89d";
+                return "f741eb9792c88ac9914f550fccdde794ccf30ab2bfc7fd31dcf5d37dfb1356b7";
             case SignType.SECP256K1Sign:
-                return "64a459036da31084f2b043e036679592aa85bd9dc8df226fc4519c7e7f1ebf4a";
+                return "f9cb9e69d9f7b5eed6fc1afa1b88ac25f6b34df300174d94948e07e46ae19cd6";
             case SignType.EthPersonalSECP256K1Sign:
                 // Canonical get_eth_personal_secp256k1_fingerprint() — the Rust
                 // adapter resolves this internally; the TS held-key path mirrors
                 // the existing hardcoded-fingerprint convention for local identity.
                 // Measured node-side (psy_user_cli get-user-end-cap-common-data)
                 // for stage magic 0x1337CF514544CF69.
-                return "d02a6784ac56e446b2109dff922ce3d49e785be25dac781bb3b1d7770f871513";
+                return "c724789e84ef5974c671b4427307528be877562d780255d86531f9fefff62c66";
             default:
                 throw new Error(`Unsupported sign type: ${signType}`);
         }
