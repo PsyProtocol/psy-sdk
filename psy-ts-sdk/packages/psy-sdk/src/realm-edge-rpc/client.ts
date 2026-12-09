@@ -241,7 +241,8 @@ export class RealmEdgeRpcProvider extends Provider implements IRealmEdgeRpcProvi
             const slotIndex = BigInt(slot) / 4n;
             const slotOffset = 3n - BigInt(slot) % 4n;
             const slotHash = await this.getUserContractStateTreeLeafHash(checkpointId, userId, contractId, slotIndex);
-            const slotValue = parseInt(slotHash?.substring(Number(slotOffset) * 16, Number(slotOffset) * 16 + 16), 16);
+            if (!/^[0-9a-f]{64}$/i.test(slotHash)) throw new Error("Invalid contract state leaf hash");
+            const slotValue = BigInt('0x' + slotHash.substring(Number(slotOffset) * 16, Number(slotOffset) * 16 + 16));
             slotValues.push(slotValue);
         }
         return slotValues;

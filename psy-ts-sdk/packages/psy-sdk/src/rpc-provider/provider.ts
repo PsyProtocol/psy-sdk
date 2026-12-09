@@ -24,7 +24,7 @@ export class RpcProvider {
       throw new Error("getLastClaimCheckpointId failed, leafHash.length != 64");
     }
     console.log("getLastClaimCheckpointId, leafHash: " + leafHash);
-    return parseInt(leafHash?.substring(32, 48), 16);
+    return BigInt('0x' + leafHash.substring(32, 48));
   }
 
   async getPsyBalance(checkpointId: Felt, userId: Felt): Promise<Felt> {
@@ -35,7 +35,7 @@ export class RpcProvider {
       throw new Error("getPsyBalance failed, leafHash.length != 64");
     }
     console.log("getPsyBalance, leafHash: " + leafHash);
-    return parseInt(leafHash?.substring(48, 64), 16);
+    return BigInt('0x' + leafHash.substring(48, 64));
   }
 
   async checkTxIsConfirmed(checkpointId: Felt, pkHash: string, txHash: string): Promise<boolean> {
@@ -62,9 +62,9 @@ export class RpcProvider {
     const amountClaimedSlot = amountClaimedIndex / 4n;
     const amountClaimedSlotIndex = 3n - amountClaimedIndex % 4n;
     const userTotalSentSlotValue = await this.realmRpcProvider.getRpcProviderByUserId(claimUserId).getUserContractStateTreeLeafHash(checkpointId, claimUserId, contractId, senderTotalSentSlot);
-    const userTotalSent = parseInt(userTotalSentSlotValue?.substring(Number(senderTotalSentSlotIndex) * 16, Number(senderTotalSentSlotIndex) * 16 + 16), 16);
+    const userTotalSent = BigInt('0x' + userTotalSentSlotValue.substring(Number(senderTotalSentSlotIndex) * 16, Number(senderTotalSentSlotIndex) * 16 + 16));
     const amountClaimedSlotValue = await this.realmRpcProvider.getRpcProviderByUserId(userId).getUserContractStateTreeLeafHash(checkpointId, userId, contractId, amountClaimedSlot);
-    const amountClaimed = parseInt(amountClaimedSlotValue?.substring(Number(amountClaimedSlotIndex) * 16, Number(amountClaimedSlotIndex) * 16 + 16), 16);
+    const amountClaimed = BigInt('0x' + amountClaimedSlotValue.substring(Number(amountClaimedSlotIndex) * 16, Number(amountClaimedSlotIndex) * 16 + 16));
 
     if (amountClaimed > userTotalSent) {
       throw new Error(`amount claimed ${amountClaimed} is greater than user total sent ${userTotalSent}`);
