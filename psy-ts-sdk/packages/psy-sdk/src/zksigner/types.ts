@@ -51,8 +51,8 @@ interface IPsyTransactionSignerProvider {
     getPublicKeysHex(): Promise<string[]>;
     getSignerByPublicKeyHex(publicKeyHex: string): Promise<IPsyTransactionSigner>;
     getAbilities(): TPsyTransactionSignerProviderAbility[];
-    importPrivateKey?(privateKeyHex: string, signType: SignType, fingerprint: string): Promise<IPsyTransactionSigner>;
-    addRandomPrivateKey?(signType: SignType): Promise<IPsyTransactionSigner>;
+    importPrivateKey?(privateKeyHex: string, signType: SignType, fingerprintOrVersion?: string | number): Promise<IPsyTransactionSigner>;
+    addRandomPrivateKey?(signType: SignType, version?: number): Promise<IPsyTransactionSigner>;
     registerUser(privateKeyHex: string, signType: SignType, fingerprint?: string): Promise<string>;
     addUser(privateKeyHex: string, signType: SignType, fingerprint?: string): Promise<string>;
     prepareRewardClaim(pkHash: string, request: PrepareRewardClaimRequest): Promise<RewardClaimPreparation>;

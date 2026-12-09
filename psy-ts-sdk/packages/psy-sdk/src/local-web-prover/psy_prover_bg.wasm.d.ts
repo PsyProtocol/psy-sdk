@@ -5,6 +5,7 @@ export const __wbg_wasmconstants_free: (a: number, b: number) => void;
 export const __wbg_wasmpsyconfig_free: (a: number, b: number) => void;
 export const __wbg_wasmpsyconfigbuilder_free: (a: number, b: number) => void;
 export const __wbg_wasmrpcserver_free: (a: number, b: number) => void;
+export const getSignatureCircuits: () => [number, number];
 export const init_logging: () => void;
 export const main: () => void;
 export const wasmconstants_config_path: () => [number, number];
@@ -48,6 +49,7 @@ export const wasmrpcserver_exec_contract_call_with_trace_json: (a: number, b: nu
 export const wasmrpcserver_exec_shield_claim_deposit_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number, t: number, u: number, v: number, w: number, x: number, y: number, z: number, a1: number, b1: number, c1: number) => any;
 export const wasmrpcserver_generate_batch_claim_tx_trace_json: (a: number, b: number, c: number, d: number, e: number) => any;
 export const wasmrpcserver_generate_tx_trace_json: (a: number, b: number, c: number, d: number, e: number) => any;
+export const wasmrpcserver_get_builtin_public_key_hash: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
 export const wasmrpcserver_get_deploy_contract_cmd_json: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
 export const wasmrpcserver_get_layout_aware_deploy_contract_cmd_json: (a: number, b: bigint, c: number, d: number, e: number, f: number) => any;
 export const wasmrpcserver_get_random_keypair_json: (a: number) => any;

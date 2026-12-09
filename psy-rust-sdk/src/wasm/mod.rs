@@ -168,6 +168,11 @@ pub fn main() {
     tracing::info!("PSY Rust SDK WASM module initialized successfully with psy_prover support");
 }
 
+#[wasm_bindgen(js_name = getSignatureCircuits)]
+pub fn get_signature_circuits() -> String {
+    psy_common_circuit::circuits::signature_attestation::SIGNATURE_CIRCUITS_JSON.to_owned()
+}
+
 // Optional manual initialization function
 #[wasm_bindgen]
 pub fn init_logging() {
@@ -440,6 +445,19 @@ pub struct WasmRpcServer {
     wallet_session: WalletSession,
 }
 impl WasmRpcServer {
+    fn signing_fingerprint(sign_type: &str, fingerprint: Option<&str>) -> Result<QHashOut<F>, JsError> {
+        if matches!(sign_type, "sd-key" | "software-defined-dpn" | "software-defined-plonky2") {
+            let fp = fingerprint.ok_or_else(|| JsError::new("software-defined signing requires a fingerprint"))?;
+            return QHashOut::from_str(fp).map_err(|e| JsError::new(&e.to_string()));
+        }
+        let sign_type = SignType::from_str(sign_type, false)
+            .map_err(|e| JsError::new(&e))?;
+        let fingerprint = fingerprint.filter(|fp| !fp.is_empty()).map(QHashOut::<F>::from_str)
+            .transpose().map_err(|e| JsError::new(&e.to_string()))?;
+        psy_prover::wallet::memory_wallet::SignatureCircuitVersion::resolve(&sign_type, fingerprint)
+            .map(|version| version.fingerprint()).map_err(|e| JsError::new(&e.to_string()))
+    }
+
     fn parse_qhash_u64x4_json(json: &str, label: &str) -> Result<QHashOut<F>, JsError> {
         let arr: [String; 4] = serde_json::from_str(json)
             .map_err(|e| JsError::new(&format!("parse {}: {}", label, e)))?;
@@ -2987,29 +3005,7 @@ impl WasmRpcServer {
         let private_key = QHashOut::<F>::from_str(private_key_str)
             .map_err(|e| JsError::new(&format!("Parse private key error: {}", e)))?;
 
-        let fingerprint = match sign_type {
-            "zk" => psy_prover::wallet::memory_wallet::get_zk_fingerprint(),
-            "secp256k1" => psy_prover::wallet::memory_wallet::get_secp256k1_fingerprint(),
-            "eth-personal-secp256k1" => {
-                psy_prover::wallet::memory_wallet::get_eth_personal_secp256k1_fingerprint()
-            }
-            "software-defined-dpn" | "software-defined-plonky2" | "sd-key" => {
-                let fp = fingerprint.ok_or_else(|| {
-                    JsError::new(&format!(
-                        "fingerprint is required for {} sign type",
-                        sign_type
-                    ))
-                })?;
-                QHashOut::<F>::from_str(&fp)
-                    .map_err(|e| JsError::new(&format!("Parse fingerprint error: {}", e)))?
-            }
-            _ => {
-                return Err(JsError::new(&format!(
-                    "Unsupported sign type: {}",
-                    sign_type
-                )))
-            }
-        };
+        let fingerprint = Self::signing_fingerprint(sign_type, fingerprint.as_deref())?;
 
         let pk_hash = self
             .wallet_session
@@ -3029,29 +3025,7 @@ impl WasmRpcServer {
         let private_key = QHashOut::<F>::from_str(private_key_str)
             .map_err(|e| JsError::new(&format!("Parse private key error: {}", e)))?;
 
-        let fingerprint = match sign_type {
-            "zk" => psy_prover::wallet::memory_wallet::get_zk_fingerprint(),
-            "secp256k1" => psy_prover::wallet::memory_wallet::get_secp256k1_fingerprint(),
-            "eth-personal-secp256k1" => {
-                psy_prover::wallet::memory_wallet::get_eth_personal_secp256k1_fingerprint()
-            }
-            "software-defined-dpn" | "software-defined-plonky2" | "sd-key" => {
-                let fp = fingerprint.ok_or_else(|| {
-                    JsError::new(&format!(
-                        "fingerprint is required for {} sign type",
-                        sign_type
-                    ))
-                })?;
-                QHashOut::<F>::from_str(&fp)
-                    .map_err(|e| JsError::new(&format!("Parse fingerprint error: {}", e)))?
-            }
-            _ => {
-                return Err(JsError::new(&format!(
-                    "Unsupported sign type: {}",
-                    sign_type
-                )))
-            }
-        };
+        let fingerprint = Self::signing_fingerprint(sign_type, fingerprint.as_deref())?;
 
         let pk_hash = self
             .wallet_session
@@ -3084,6 +3058,15 @@ impl WasmRpcServer {
             .await
             .map_err(|e| JsError::new(&format!("Register sd key circuit error: {}", e)))?;
         Ok(fingerprint.to_string())
+    }
+
+    #[wasm_bindgen]
+    pub fn get_builtin_public_key_hash(&self, private_key: &str, sign_type: &str, fingerprint: Option<String>) -> Result<String, JsError> {
+        let private_key = QHashOut::<F>::from_str(private_key).map_err(|e| JsError::new(&e.to_string()))?;
+        let fingerprint = Self::signing_fingerprint(sign_type, fingerprint.as_deref())?;
+        let info = psy_prover::wallet::memory_wallet::get_public_key_info(private_key, fingerprint)
+            .map_err(|e| JsError::new(&e.to_string()))?;
+        Ok(info.to_hash::<psy_data::config::store_config::PsyHasher>().to_string())
     }
 
     #[wasm_bindgen]
