@@ -48,14 +48,14 @@ class PsyMemoryTransactionSignerProvider implements IPsyTransactionSignerProvide
             case SignType.ZKSign:
                 return "f741eb9792c88ac9914f550fccdde794ccf30ab2bfc7fd31dcf5d37dfb1356b7";
             case SignType.SECP256K1Sign:
-                return "f9cb9e69d9f7b5eed6fc1afa1b88ac25f6b34df300174d94948e07e46ae19cd6";
+                return "5c9480c59aadc09433759e47b72037c8bebc4e88c57bdc5bb788e89582ed13d2";
             case SignType.EthPersonalSECP256K1Sign:
                 // Canonical get_eth_personal_secp256k1_fingerprint() — the Rust
                 // adapter resolves this internally; the TS held-key path mirrors
                 // the existing hardcoded-fingerprint convention for local identity.
                 // Measured node-side (psy_user_cli get-user-end-cap-common-data)
                 // for stage magic 0x1337CF514544CF69.
-                return "c724789e84ef5974c671b4427307528be877562d780255d86531f9fefff62c66";
+                return "dbad9d82e40f9a0ebec19a85be21a74fd923b322eeb8ef18db2a23708ffd8ba6";
             default:
                 throw new Error(`Unsupported sign type: ${signType}`);
         }
