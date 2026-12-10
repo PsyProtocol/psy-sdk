@@ -2,11 +2,20 @@ import fs from "fs";
 import path from "path";
 import { spawnSync } from "child_process";
 import { fileURLToPath } from "url";
+import {
+    assertWasmHasNoHostPaths,
+    planWasmPathRemap,
+    wasmPackEnvWithPathRemap,
+} from "./wasm-path-privacy.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const wasmPath = path.join(__dirname, "./psy_prover_bg.wasm");
+const rustSdkDir = path.resolve(__dirname, "../../../../../psy-rust-sdk");
+// One plan per producer run: drives the wasm-pack environment of BOTH targets
+// and every artifact scan below, including the SKIP_WASM_PACK re-encode path.
+const pathRemapPlan = planWasmPathRemap([rustSdkDir]);
 
 // Prover features per target. PSY_PROVER_FEATURES applies to both; `threads` and
 // `threads-no-bundler` are web-only (Node has no Web Workers, and wasm-bindgen-rayon's helper
@@ -95,7 +104,7 @@ function patchWorkerHelpers(outDir: string) {
     }
 }
 
-function runWasmPack(target: "web" | "nodejs", outDir: string, rustSdkDir: string) {
+function runWasmPack(target: "web" | "nodejs", outDir: string) {
     const args = [
         "build",
         "--target",
@@ -115,12 +124,14 @@ function runWasmPack(target: "web" | "nodejs", outDir: string, rustSdkDir: strin
     const result = spawnSync("wasm-pack", args, {
         cwd: rustSdkDir,
         stdio: "inherit",
-        env: process.env,
+        env: wasmPackEnvWithPathRemap(process.env, pathRemapPlan),
     });
 
     if (result.status !== 0) {
         throw new Error(`wasm-pack build failed for target "${target}"`);
     }
+
+    assertWasmHasNoHostPaths(fs.readFileSync(path.join(outDir, "psy_prover_bg.wasm")), pathRemapPlan.forbiddenRoots);
 }
 
 function ensureWasmArtifacts() {
@@ -134,7 +145,6 @@ function ensureWasmArtifacts() {
 
     console.log("Building prover WASM artifacts via wasm-pack...");
 
-    const rustSdkDir = path.resolve(__dirname, "../../../../../psy-rust-sdk");
     const webOutDir = path.resolve(__dirname);
     const nodeOutDir = path.resolve(__dirname, "../local-prover");
 
@@ -156,9 +166,9 @@ function ensureWasmArtifacts() {
     for (const dir of [webOutDir, nodeOutDir]) {
         fs.rmSync(path.join(dir, "snippets"), { recursive: true, force: true });
     }
-    runWasmPack("web", webOutDir, rustSdkDir);
+    runWasmPack("web", webOutDir);
     patchWorkerHelpers(webOutDir);
-    runWasmPack("nodejs", nodeOutDir, rustSdkDir);
+    runWasmPack("nodejs", nodeOutDir);
 
     const gitignoreTemplate = path.resolve(__dirname, "../../../../../.github/templates/.gitignore.wasm");
     if (fs.existsSync(gitignoreTemplate)) {
@@ -174,6 +184,7 @@ function ensureWasmArtifacts() {
 ensureWasmArtifacts();
 
 const wasmBuffer = fs.readFileSync(wasmPath);
+assertWasmHasNoHostPaths(wasmBuffer, pathRemapPlan.forbiddenRoots);
 const base64Chunks = wasmBuffer.toString("base64").match(/.{1,65536}/g) ?? [];
 const base64ChunkString = base64Chunks.map((chunk) => `    ${JSON.stringify(chunk)},`).join("\n");
 

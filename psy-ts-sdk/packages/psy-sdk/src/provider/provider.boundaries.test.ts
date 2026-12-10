@@ -176,6 +176,22 @@ describe.each(fixtures)("$name same-call read failover", (fixture) => {
             }
         }
     );
+    test.each([true, false])("recognizes Bun connection refusal for ordinary reads only when configured: %s", async (enabled) => {
+        const requests: string[] = [];
+        const sendRequest = jest.fn(async (request: ISimpleHTTPRequest) => {
+            requests.push(request.url);
+            if (request.url === primary) throw Object.assign(new TypeError("Unable to connect"), { code: "ConnectionRefused" });
+            return success(fixture.result);
+        });
+        const cfg: ClientConfig = { ...retryConfig, retry: { ...retryConfig.retry,
+            retryableErrors: enabled ? ["ECONNREFUSED"] : ["ETIMEDOUT"] } };
+        const { provider, read } = fixture.create([primary, secondary], cfg, { sendRequest });
+        try {
+            if (enabled) await expect(read()).resolves.toEqual(fixture.result);
+            else await expect(read()).rejects.toThrow("Unable to connect");
+            expect(requests).toEqual(enabled ? [primary, secondary] : [primary]);
+        } finally { provider.destroy(); }
+    });
     test("does not retry a native fetch failure whose cause is not a configured network error", async () => {
         const sendRequest = jest.fn(async (_request: ISimpleHTTPRequest) => {
             throw nativeFetchFailure({ code: "ERR_INVALID_URL", message: "Invalid URL" });

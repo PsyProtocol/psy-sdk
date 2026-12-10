@@ -31,3 +31,16 @@ test('malformed state leaves fail rather than becoming a balance', async () => {
     await expect(provider.getSlotValue(1n,1n,0n,3n)).rejects.toThrow('Invalid contract state leaf hash');
   }
 });
+
+test('public balance, checkpoint and claim readers all reject incomplete upstream leaves', async () => {
+  const previous = globalThis.fetch;
+  globalThis.fetch = jest.fn(async () => new Response(JSON.stringify({
+    jsonrpc: '2.0', id: '1', result: '0'.repeat(63),
+  }), {status:200})) as typeof fetch;
+  try {
+    const provider = new RpcProvider([], [{id:0,rpc_url:['https://qa.invalid']}], 1048576);
+    await expect(provider.getPsyBalance(1n,1n)).rejects.toThrow('Invalid contract state leaf hash');
+    await expect(provider.getLastClaimCheckpointId(1n,1n)).rejects.toThrow('Invalid contract state leaf hash');
+    await expect(provider.getClaimAmount(1n,1n,2n)).rejects.toThrow('Invalid contract state leaf hash');
+  } finally { globalThis.fetch = previous; }
+});

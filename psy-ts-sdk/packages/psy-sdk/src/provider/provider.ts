@@ -339,6 +339,9 @@ export abstract class Provider {
         // errno only on `cause`. Writes stay message-only so a reset that may have reached
         // the node is not replayed.
         if (inspectCause) {
+            // Bun native fetch gives a refused TCP connection this direct code;
+            // honor the same configured errno policy as Node. Never replay writes.
+            if (error.code === "ConnectionRefused") candidates.push("ECONNREFUSED");
             for (const value of [error.code, error.cause?.code, error.cause?.message]) {
                 if (typeof value === "string") candidates.push(value);
             }
