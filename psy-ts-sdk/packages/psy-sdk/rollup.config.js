@@ -1,6 +1,7 @@
 import resolve from '@rollup/plugin-node-resolve';
 import commonjs from '@rollup/plugin-commonjs';
 import typescript from '@rollup/plugin-typescript';
+import nodeDeclarations from './build/node-declarations.mjs';
 
 const input = {
     index: 'src/index.ts',
@@ -53,6 +54,7 @@ export default {
             declaration: true,
             outDir: 'dist',
             sourceMap: false,
-        })
+        }),
+        nodeDeclarations()
     ]
 };

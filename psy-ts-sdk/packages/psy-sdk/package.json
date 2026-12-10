@@ -57,41 +57,89 @@
       "types": "./dist/local-web-prover/wasm-binary.d.ts"
     },
     "./coord-edge-rpc/client": {
-      "types": "./dist/coord-edge-rpc/client.d.ts",
-      "import": "./dist/coord-edge-rpc/client.mjs",
-      "require": "./dist/coord-edge-rpc/client.cjs"
+      "import": {
+        "types": "./dist/coord-edge-rpc/client.d.ts",
+        "default": "./dist/coord-edge-rpc/client.mjs"
+      },
+      "require": {
+        "types": "./dist/coord-edge-rpc/client.d.cts",
+        "default": "./dist/coord-edge-rpc/client.cjs"
+      },
+      "types": "./dist/coord-edge-rpc/client.d.ts"
     },
     "./coord-edge-rpc/types": {
-      "types": "./dist/coord-edge-rpc/types.d.ts",
-      "import": "./dist/coord-edge-rpc/types.mjs",
-      "require": "./dist/coord-edge-rpc/types.cjs"
+      "import": {
+        "types": "./dist/coord-edge-rpc/types.d.ts",
+        "default": "./dist/coord-edge-rpc/types.mjs"
+      },
+      "require": {
+        "types": "./dist/coord-edge-rpc/types.d.cts",
+        "default": "./dist/coord-edge-rpc/types.cjs"
+      },
+      "types": "./dist/coord-edge-rpc/types.d.ts"
     },
     "./realm-edge-rpc/client": {
-      "types": "./dist/realm-edge-rpc/client.d.ts",
-      "import": "./dist/realm-edge-rpc/client.mjs",
-      "require": "./dist/realm-edge-rpc/client.cjs"
+      "import": {
+        "types": "./dist/realm-edge-rpc/client.d.ts",
+        "default": "./dist/realm-edge-rpc/client.mjs"
+      },
+      "require": {
+        "types": "./dist/realm-edge-rpc/client.d.cts",
+        "default": "./dist/realm-edge-rpc/client.cjs"
+      },
+      "types": "./dist/realm-edge-rpc/client.d.ts"
     },
     "./realm-edge-rpc/types": {
-      "types": "./dist/realm-edge-rpc/types.d.ts",
-      "import": "./dist/realm-edge-rpc/types.mjs",
-      "require": "./dist/realm-edge-rpc/types.cjs"
+      "import": {
+        "types": "./dist/realm-edge-rpc/types.d.ts",
+        "default": "./dist/realm-edge-rpc/types.mjs"
+      },
+      "require": {
+        "types": "./dist/realm-edge-rpc/types.d.cts",
+        "default": "./dist/realm-edge-rpc/types.cjs"
+      },
+      "types": "./dist/realm-edge-rpc/types.d.ts"
     },
     "./http/fetchClient": {
-      "types": "./dist/http/fetchClient.d.ts",
-      "import": "./dist/http/fetchClient.mjs",
-      "require": "./dist/http/fetchClient.cjs"
+      "import": {
+        "types": "./dist/http/fetchClient.d.ts",
+        "default": "./dist/http/fetchClient.mjs"
+      },
+      "require": {
+        "types": "./dist/http/fetchClient.d.cts",
+        "default": "./dist/http/fetchClient.cjs"
+      },
+      "types": "./dist/http/fetchClient.d.ts"
     },
     "./utils/felt": {
-      "types": "./dist/utils/felt.d.ts",
-      "import": "./dist/utils/felt.mjs",
-      "require": "./dist/utils/felt.cjs"
+      "import": {
+        "types": "./dist/utils/felt.d.ts",
+        "default": "./dist/utils/felt.mjs"
+      },
+      "require": {
+        "types": "./dist/utils/felt.d.cts",
+        "default": "./dist/utils/felt.cjs"
+      },
+      "types": "./dist/utils/felt.d.ts"
     },
     "./utils/json": {
-      "types": "./dist/utils/json.d.ts",
-      "import": "./dist/utils/json.mjs",
-      "require": "./dist/utils/json.cjs"
+      "import": {
+        "types": "./dist/utils/json.d.ts",
+        "default": "./dist/utils/json.mjs"
+      },
+      "require": {
+        "types": "./dist/utils/json.d.cts",
+        "default": "./dist/utils/json.cjs"
+      },
+      "types": "./dist/utils/json.d.ts"
     },
     "./core/types": {
+      "import": {
+        "types": "./dist/core/types.d.ts"
+      },
+      "require": {
+        "types": "./dist/core/types.d.cts"
+      },
       "types": "./dist/core/types.d.ts"
     },
     "./*": {
