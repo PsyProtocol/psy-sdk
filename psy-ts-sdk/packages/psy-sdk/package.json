@@ -56,15 +56,48 @@
       "require": "./dist/local-web-prover/wasm-binary.cjs",
       "types": "./dist/local-web-prover/wasm-binary.d.ts"
     },
+    "./coord-edge-rpc/client": {
+      "types": "./dist/coord-edge-rpc/client.d.ts",
+      "import": "./dist/coord-edge-rpc/client.mjs",
+      "require": "./dist/coord-edge-rpc/client.cjs"
+    },
+    "./coord-edge-rpc/types": {
+      "types": "./dist/coord-edge-rpc/types.d.ts",
+      "import": "./dist/coord-edge-rpc/types.mjs",
+      "require": "./dist/coord-edge-rpc/types.cjs"
+    },
+    "./realm-edge-rpc/client": {
+      "types": "./dist/realm-edge-rpc/client.d.ts",
+      "import": "./dist/realm-edge-rpc/client.mjs",
+      "require": "./dist/realm-edge-rpc/client.cjs"
+    },
+    "./realm-edge-rpc/types": {
+      "types": "./dist/realm-edge-rpc/types.d.ts",
+      "import": "./dist/realm-edge-rpc/types.mjs",
+      "require": "./dist/realm-edge-rpc/types.cjs"
+    },
+    "./http/fetchClient": {
+      "types": "./dist/http/fetchClient.d.ts",
+      "import": "./dist/http/fetchClient.mjs",
+      "require": "./dist/http/fetchClient.cjs"
+    },
+    "./utils/felt": {
+      "types": "./dist/utils/felt.d.ts",
+      "import": "./dist/utils/felt.mjs",
+      "require": "./dist/utils/felt.cjs"
+    },
+    "./utils/json": {
+      "types": "./dist/utils/json.d.ts",
+      "import": "./dist/utils/json.mjs",
+      "require": "./dist/utils/json.cjs"
+    },
+    "./core/types": {
+      "types": "./dist/core/types.d.ts"
+    },
     "./*": {
       "import": "./dist/*/index.mjs",
       "require": "./dist/*/index.cjs",
       "types": "./dist/*/index.d.ts"
-    },
-    "./*/*": {
-      "import": "./dist/*/*.mjs",
-      "require": "./dist/*/*.cjs",
-      "types": "./dist/*/*.d.ts"
     }
   },
   "files": [
