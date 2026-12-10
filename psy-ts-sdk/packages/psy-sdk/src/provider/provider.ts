@@ -88,7 +88,7 @@ export abstract class Provider {
 
     // Cache system
     private cache = new Map<string, CacheEntry<unknown>>();
-    private cacheConfig: Required<CacheConfig>;
+    private cacheConfig: Required<Omit<CacheConfig, "enabledMethods">> & Pick<CacheConfig, "enabledMethods">;
 
     // Retry system
     private retryConfig: Required<RetryConfig>;
@@ -134,7 +134,10 @@ export abstract class Provider {
         this.cacheConfig = {
             ttl: this.config.cache?.ttl ?? 60000,
             maxSize: this.config.cache?.maxSize ?? 1000,
-            enabledMethods: this.config.cache?.enabledMethods ?? this.getReadOnlyMethods(),
+            // Subclass method sets are field initializers and do not exist
+            // until super() returns. Resolve the optional default at request
+            // time instead of calling a virtual method in this constructor.
+            enabledMethods: this.config.cache?.enabledMethods,
             customTtl: this.config.cache?.customTtl ?? new Map(),
         };
 
@@ -328,11 +331,24 @@ export abstract class Provider {
     /**
      * Check if error is retryable
      */
-    private isRetryableError(error: any): boolean {
+    private isRetryableError(error: any, inspectCause = false): boolean {
         if (!error) return false;
 
-        const errorMessage = error.message || error.toString();
-        return this.retryConfig.retryableErrors.some((retryableError) => errorMessage.includes(retryableError));
+        const candidates: string[] = [error.message || error.toString()];
+        // Native fetch reports connection failures as `TypeError: fetch failed` with the
+        // errno only on `cause`. Writes stay message-only so a reset that may have reached
+        // the node is not replayed.
+        if (inspectCause) {
+            // Bun native fetch gives a refused TCP connection this direct code;
+            // honor the same configured errno policy as Node. Never replay writes.
+            if (error.code === "ConnectionRefused") candidates.push("ECONNREFUSED");
+            for (const value of [error.code, error.cause?.code, error.cause?.message]) {
+                if (typeof value === "string") candidates.push(value);
+            }
+        }
+        return this.retryConfig.retryableErrors.some((retryableError) =>
+            candidates.some((candidate) => candidate.includes(retryableError))
+        );
     }
 
     /**
@@ -408,10 +424,13 @@ export abstract class Provider {
         headers?: Record<string, string>,
         signal?: AbortSignal
     ): Promise<T> {
-        const isReadOperation = this.getReadOnlyMethods().has(method);
+        const readOnlyMethods = this.getReadOnlyMethods();
+        const isReadOperation = readOnlyMethods.has(method);
+        const shouldCache = isReadOperation && this.config.cache &&
+            (this.cacheConfig.enabledMethods ?? readOnlyMethods).has(method);
 
         // Try cache first for read operations
-        if (isReadOperation && this.config.cache && this.cacheConfig.enabledMethods.has(method)) {
+        if (shouldCache) {
             const cacheKey = this.getCacheKey(method, params);
             const cachedResult = this.getFromCache<T>(cacheKey);
             if (cachedResult !== null) {
@@ -448,7 +467,7 @@ export abstract class Provider {
                 }
 
                 // Cache successful read operations
-                if (isReadOperation && this.config.cache && this.cacheConfig.enabledMethods.has(method)) {
+                if (shouldCache) {
                     const cacheKey = this.getCacheKey(method, params);
                     this.setCache(cacheKey, result, method);
                 }
@@ -472,13 +491,21 @@ export abstract class Provider {
                 }
 
                 // Check if we should retry
-                if (attempt === this.retryConfig.maxAttempts - 1 || !this.isRetryableError(error)) {
+                if (attempt === this.retryConfig.maxAttempts - 1 || !this.isRetryableError(error, isReadOperation)) {
                     break;
                 }
 
                 // Wait before retry
                 const delay = this.calculateRetryDelay(attempt);
                 await this.sleep(delay);
+
+                // A read retry must use the health state updated by the failed
+                // attempt, not the URL selected before the retry loop. Keep
+                // write retry behavior and the existing attempt budget intact.
+                if (isReadOperation && this.urls.length > 1 && this.config.multiProvider &&
+                    this.multiProviderConfig.strategy !== "parallel-first") {
+                    url = this.selectProvider();
+                }
             }
         }
 

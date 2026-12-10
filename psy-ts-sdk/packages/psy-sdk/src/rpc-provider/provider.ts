@@ -16,26 +16,11 @@ export class RpcProvider {
   }
 
   async getLastClaimCheckpointId(checkpointId: Felt, userId: Felt): Promise<Felt> {
-    console.log("getLastClaimCheckpointId, checkpointId: " + checkpointId);
-    console.log("getLastClaimCheckpointId, userId: " + userId);
-    const leafHash = await this.realmRpcProvider.getRpcProviderByUserId(userId).getUserContractStateTreeLeafHash(checkpointId, userId, 0, 0);
-    if (!leafHash || leafHash.length != 64) {
-      console.warn("getLastClaimCheckpointId failed, leafHash.length != 64, leafHash: " + leafHash);
-      throw new Error("getLastClaimCheckpointId failed, leafHash.length != 64");
-    }
-    console.log("getLastClaimCheckpointId, leafHash: " + leafHash);
-    return parseInt(leafHash?.substring(32, 48), 16);
+    return this.realmRpcProvider.getRpcProviderByUserId(userId).getSlotValue(checkpointId, userId, 0, 1n);
   }
 
   async getPsyBalance(checkpointId: Felt, userId: Felt): Promise<Felt> {
-    const leafHash = await this.realmRpcProvider.getRpcProviderByUserId(userId).getUserContractStateTreeLeafHash(checkpointId, userId, 0, 0);
-
-    if (!leafHash || leafHash.length != 64) {
-      console.warn("getPsyBalance failed, leafHash.length != 64, leafHash: " + leafHash);
-      throw new Error("getPsyBalance failed, leafHash.length != 64");
-    }
-    console.log("getPsyBalance, leafHash: " + leafHash);
-    return parseInt(leafHash?.substring(48, 64), 16);
+    return this.realmRpcProvider.getRpcProviderByUserId(userId).getSlotValue(checkpointId, userId, 0, 0n);
   }
 
   async checkTxIsConfirmed(checkpointId: Felt, pkHash: string, txHash: string): Promise<boolean> {
@@ -56,15 +41,12 @@ export class RpcProvider {
 
     const contractId = 0;
     const senderTotalSentIndex = 3n + BigInt(userId) * 2n;
-    const senderTotalSentSlot = senderTotalSentIndex / 4n;
-    const senderTotalSentSlotIndex = 3n - senderTotalSentIndex % 4n;
     const amountClaimedIndex = 3n + BigInt(claimUserId) * 2n + 1n;
-    const amountClaimedSlot = amountClaimedIndex / 4n;
-    const amountClaimedSlotIndex = 3n - amountClaimedIndex % 4n;
-    const userTotalSentSlotValue = await this.realmRpcProvider.getRpcProviderByUserId(claimUserId).getUserContractStateTreeLeafHash(checkpointId, claimUserId, contractId, senderTotalSentSlot);
-    const userTotalSent = parseInt(userTotalSentSlotValue?.substring(Number(senderTotalSentSlotIndex) * 16, Number(senderTotalSentSlotIndex) * 16 + 16), 16);
-    const amountClaimedSlotValue = await this.realmRpcProvider.getRpcProviderByUserId(userId).getUserContractStateTreeLeafHash(checkpointId, userId, contractId, amountClaimedSlot);
-    const amountClaimed = parseInt(amountClaimedSlotValue?.substring(Number(amountClaimedSlotIndex) * 16, Number(amountClaimedSlotIndex) * 16 + 16), 16);
+    // Use the same validated, exact slot decoder for balances and claim reads.
+    const userTotalSent = BigInt(await this.realmRpcProvider.getRpcProviderByUserId(claimUserId)
+      .getSlotValue(checkpointId, claimUserId, contractId, senderTotalSentIndex));
+    const amountClaimed = BigInt(await this.realmRpcProvider.getRpcProviderByUserId(userId)
+      .getSlotValue(checkpointId, userId, contractId, amountClaimedIndex));
 
     if (amountClaimed > userTotalSent) {
       throw new Error(`amount claimed ${amountClaimed} is greater than user total sent ${userTotalSent}`);
