@@ -99,6 +99,11 @@ if (!WebAssembly.Module.exports(module).some(entry => entry.name === "getSignatu
     throw new Error("Prover WASM lacks getSignatureCircuits. Rebuild without SKIP_WASM_PACK.");
 }
 
+// Read the manifest from the same web module whose bytes we embed below.
+const { initSync, getSignatureCircuits } = await import("./psy_prover.js");
+initSync({ module });
+const signatureCircuits = JSON.parse(getSignatureCircuits());
+
 const base64Chunks = wasmBuffer.toString("base64").match(/.{1,65536}/g) ?? [];
 const base64ChunkString = base64Chunks.map((chunk) => `    ${JSON.stringify(chunk)},`).join("\n");
 
@@ -147,6 +152,10 @@ export function getWasmBinary(): Uint8Array {
 const generatedDir = path.join(__dirname, "generated");
 fs.mkdirSync(generatedDir, { recursive: true });
 fs.writeFileSync(path.join(generatedDir, "wasm-binary.ts"), moduleContent);
+fs.writeFileSync(
+    path.join(generatedDir, "signature-circuits.ts"),
+    `export const signatureCircuits = ${JSON.stringify(signatureCircuits, null, 2)} as const;\n`,
+);
 
 // Preserve the public Uint8Array export for callers that explicitly import the binary.
 fs.writeFileSync(path.join(__dirname, "wasm-binary.ts"), `import { getWasmBinary } from "./generated/wasm-binary";

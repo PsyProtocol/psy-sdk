@@ -12,17 +12,18 @@ const ETH_PERSONAL_FINGERPRINT = "dbad9d82e40f9a0ebec19a85be21a74fd923b322eeb8ef
 const SECP256K1_FINGERPRINT = "5c9480c59aadc09433759e47b72037c8bebc4e88c57bdc5bb788e89582ed13d2";
 const ZK_FINGERPRINT = "f741eb9792c88ac9914f550fccdde794ccf30ab2bfc7fd31dcf5d37dfb1356b7";
 
-jest.mock("../../local-web-prover/init", () => ({ initWasmSync: jest.fn() }));
-jest.mock("../../local-web-prover/psy_prover", () => ({
-    getSignatureCircuits: () => {
-        const group = (fingerprint: string) => ({ defaultVersion: 1, versions: [{ version: 1, fingerprint }] });
-        return JSON.stringify({
-            ZKSign: group(ZK_FINGERPRINT),
-            SECP256K1Sign: group(SECP256K1_FINGERPRINT),
-            EthPersonalSECP256K1Sign: group(ETH_PERSONAL_FINGERPRINT),
-        });
-    },
-}), { virtual: true });
+jest.mock("../../local-web-prover/generated/signature-circuits", () => {
+    const group = (fingerprint: string) => ({ defaultVersion: 1, versions: [{ version: 1, fingerprint }] });
+    return {
+        get signatureCircuits() {
+            return {
+                ZKSign: group(ZK_FINGERPRINT),
+                SECP256K1Sign: group(SECP256K1_FINGERPRINT),
+                EthPersonalSECP256K1Sign: group(ETH_PERSONAL_FINGERPRINT),
+            };
+        },
+    };
+});
 
 const networkId: NetworkId = "testnet";
 

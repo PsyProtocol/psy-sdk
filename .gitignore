@@ -34,3 +34,4 @@ book/
 # Generated deployment files
 /aws*/
 dist/
+/psy-ts-sdk/packages/psy-sdk/src/local-web-prover/generated/signature-circuits.ts
