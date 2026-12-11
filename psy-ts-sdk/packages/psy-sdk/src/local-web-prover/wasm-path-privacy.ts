@@ -137,6 +137,21 @@ export function wasmPackEnvWithPathRemap(
 }
 
 /**
+ * Cargo gives RUSTFLAGS / CARGO_ENCODED_RUSTFLAGS precedence over workspace
+ * target flags. Without a caller override, append our remaps at the target
+ * configuration layer so the published prover keeps its atomics/link flags.
+ */
+export function proverWasmPackCargoOptions(baseEnv: NodeJS.ProcessEnv, plan: WasmPathRemapPlan) {
+    if (baseEnv.CARGO_ENCODED_RUSTFLAGS !== undefined || baseEnv.RUSTFLAGS !== undefined) {
+        return { args: [] as string[], env: wasmPackEnvWithPathRemap(baseEnv, plan) };
+    }
+    return {
+        args: ["--config", "target.wasm32-unknown-unknown.rustflags=" + JSON.stringify(plan.remapFlags)],
+        env: baseEnv,
+    };
+}
+
+/**
  * Fail-closed artifact gate: scans an already-loaded wasm buffer for the
  * actual host roots. rustc embeds panic-location paths both as contiguous
  * strings and with NUL-separated components, so both byte renderings are

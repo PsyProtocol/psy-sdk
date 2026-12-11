@@ -5,7 +5,7 @@ import { fileURLToPath } from "url";
 import {
     assertWasmHasNoHostPaths,
     planWasmPathRemap,
-    wasmPackEnvWithPathRemap,
+    proverWasmPackCargoOptions,
 } from "./wasm-path-privacy.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -105,6 +105,7 @@ function patchWorkerHelpers(outDir: string) {
 }
 
 function runWasmPack(target: "web" | "nodejs", outDir: string) {
+    const options = proverWasmPackCargoOptions(process.env, pathRemapPlan);
     const args = [
         "build",
         "--target",
@@ -118,13 +119,14 @@ function runWasmPack(target: "web" | "nodejs", outDir: string) {
         "--no-opt",
         "--",
         "--locked",
+        ...options.args,
         // Cargo features for the prover, e.g. PSY_PROVER_FEATURES=threads (web only).
         ...featuresFor(target),
     ];
     const result = spawnSync("wasm-pack", args, {
         cwd: rustSdkDir,
         stdio: "inherit",
-        env: wasmPackEnvWithPathRemap(process.env, pathRemapPlan),
+        env: options.env,
     });
 
     if (result.status !== 0) {
