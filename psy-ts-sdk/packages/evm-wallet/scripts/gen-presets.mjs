@@ -43,8 +43,20 @@ function first(value) {
 }
 
 for (const { preset, network } of TARGETS) {
-  const psy = config.networks[network]
-  if (!psy) throw new Error(`config.json has no networks.${network}`)
+  const networkConfig = config.networks[network]
+  if (!networkConfig) throw new Error(`config.json has no networks.${network}`)
+  const psy = { ...networkConfig }
+  // Older Sepolia snapshots include the discontinued public GraphQL service.
+  const retired = 'https://indexer-stg.psy-protocol.xyz/v1/graphql'
+  if (preset === 'testnet' && psy.indexer_graphql_url) {
+    const configured = psy.indexer_graphql_url
+    if (configured === retired) delete psy.indexer_graphql_url
+    else if (Array.isArray(configured) && configured.includes(retired)) {
+      const active = configured.filter(url => url !== retired)
+      if (active.length) psy.indexer_graphql_url = active
+      else delete psy.indexer_graphql_url
+    }
+  }
   const dep = loadDeployment(network)
   const core = dep.core ?? {}
   const tokens = dep.protocol?.tokens ?? {}
