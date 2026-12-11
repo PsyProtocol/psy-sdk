@@ -44,9 +44,6 @@ export const testnet: PsyNetworkDefinition = {
     "api_services_url": [
       "https://services-stg.psy-protocol.xyz"
     ],
-    "indexer_graphql_url": [
-      "https://indexer-stg.psy-protocol.xyz/v1/graphql"
-    ],
     "explorer_url": [
       "https://explorer-stg.psy-protocol.xyz"
     ],
