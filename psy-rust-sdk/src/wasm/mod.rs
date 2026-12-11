@@ -168,6 +168,11 @@ pub fn main() {
     tracing::info!("PSY Rust SDK WASM module initialized successfully with psy_prover support");
 }
 
+#[wasm_bindgen(js_name = getSignatureCircuits)]
+pub fn get_signature_circuits() -> String {
+    psy_common_circuit::circuits::signature_attestation::SIGNATURE_CIRCUITS_JSON.to_owned()
+}
+
 // Optional manual initialization function
 #[wasm_bindgen]
 pub fn init_logging() {
@@ -440,6 +445,19 @@ pub struct WasmRpcServer {
     wallet_session: WalletSession,
 }
 impl WasmRpcServer {
+    fn signing_fingerprint(sign_type: &str, fingerprint: Option<&str>) -> Result<QHashOut<F>, JsError> {
+        if matches!(sign_type, "sd-key" | "software-defined-dpn" | "software-defined-plonky2") {
+            let fp = fingerprint.ok_or_else(|| JsError::new("software-defined signing requires a fingerprint"))?;
+            return QHashOut::from_str(fp).map_err(|e| JsError::new(&e.to_string()));
+        }
+        let sign_type = SignType::from_str(sign_type, false)
+            .map_err(|e| JsError::new(&e))?;
+        let fingerprint = fingerprint.filter(|fp| !fp.is_empty()).map(QHashOut::<F>::from_str)
+            .transpose().map_err(|e| JsError::new(&e.to_string()))?;
+        psy_prover::wallet::memory_wallet::SignatureCircuitVersion::resolve(&sign_type, fingerprint)
+            .map(|version| version.fingerprint()).map_err(|e| JsError::new(&e.to_string()))
+    }
+
     fn parse_qhash_u64x4_json(json: &str, label: &str) -> Result<QHashOut<F>, JsError> {
         let arr: [String; 4] = serde_json::from_str(json)
             .map_err(|e| JsError::new(&format!("parse {}: {}", label, e)))?;
@@ -679,6 +697,7 @@ impl WasmRpcServer {
             #[serde(default)]
             note_proof: Option<serde_json::Value>,
             nullifier: [String; 4],
+            note_commitment: [String; 4],
             owner: [String; 4],
             amount: String,
             user_tree_root: [String; 4],
@@ -864,6 +883,7 @@ impl WasmRpcServer {
 
                     let claim = PrivateTransferClaim {
                         nullifier,
+                        note_commitment: parse_u64_arr(input.note_commitment)?,
                         owner,
                         amount,
                         user_tree_root,
@@ -1406,6 +1426,7 @@ impl WasmRpcServer {
         pk_hash: &str,
         note_proof_bincode_b64: &str,
         nullifier_json: &str,
+        note_commitment_json: &str,
         owner_json: &str,
         amount: &str,
         user_tree_root_json: &str,
@@ -1438,6 +1459,7 @@ impl WasmRpcServer {
         let pk_hash = QHashOut::<F>::from_str(pk_hash)
             .map_err(|e| JsError::new(&format!("parse pk_hash: {}", e)))?;
         let nullifier = parse_u64x4(nullifier_json)?;
+        let note_commitment = parse_u64x4(note_commitment_json)?;
         let owner = parse_u64x4(owner_json)?;
         let amount_val: u64 = amount
             .parse()
@@ -1497,6 +1519,7 @@ impl WasmRpcServer {
         //  note_root_slot, random0, random1, ...siblings.flat(), leaf_index]
         let mut inputs: Vec<u64> = Vec::new();
         inputs.extend_from_slice(&nullifier);
+        inputs.extend_from_slice(&note_commitment);
         inputs.extend_from_slice(&owner);
         inputs.push(amount_val);
         inputs.extend_from_slice(&user_tree_root);
@@ -2576,7 +2599,7 @@ impl WasmRpcServer {
             .map_err(|e| JsError::new(&format!("prove error: {}", e)))?;
 
         // Compute nullifier
-        let nullifier = PoseidonHasher::q_hash_many(&nullifier_secret.0.elements);
+        let nullifier = circuit_input.derive_nullifier_hash::<PoseidonHasher>();
 
         // Encode proof as bincode + base64 so callers can reinject it without
         // local circuit common data.
@@ -2597,6 +2620,7 @@ impl WasmRpcServer {
 
         let result = serde_json::json!({
             "nullifier": to_str_arr(nullifier),
+            "note_commitment": to_str_arr(circuit_input.derive_note_commitment::<PoseidonHasher>()),
             "owner": to_str_arr(owner),
             "amount": amount_val.to_string(),
             "user_tree_root": to_str_arr(global_user_tree_root),
@@ -2768,6 +2792,7 @@ impl WasmRpcServer {
         current_header: &psy_data::ups::ups_context_input::UserProvingSessionHeader<F>,
         fingerprint: QHashOut<F>,
     ) -> Result<psy_prover::signature::SignContext, JsError> {
+        use psy_common_circuit::circuits::traits::qstandard::QStandardCircuit;
         use psy_crypto::hash::traits::hasher::FieldQHasher;
         use psy_data::config::store_config::PsyHasher;
 
@@ -2811,10 +2836,11 @@ impl WasmRpcServer {
             return Err(JsError::new("multisig trace fingerprint mismatch"));
         }
 
-        let circuit = self.wallet_session.wallet.get_multisig_circuit().map_err(|e| {
-            JsError::new(&format!("Multisig circuit unavailable: {}", e))
-        })?;
-        if circuit.get_fingerprint() != step.fingerprint {
+        let multisig_fingerprint = psy_prover::wallet::memory_wallet::get_multisig_fingerprint::<F>()
+            .map_err(|e| {
+                JsError::new(&format!("Multisig circuit unavailable: {}", e))
+            })?;
+        if multisig_fingerprint != step.fingerprint {
             return Err(JsError::new("multisig verifier fingerprint mismatch"));
         }
         let saved_verifier = step
@@ -2822,7 +2848,9 @@ impl WasmRpcServer {
             .to_verifier_data::<C, D>();
         let saved_bytes = bincode::serialize(&saved_verifier)
             .map_err(|e| JsError::new(&format!("Serialize multisig saved verifier: {}", e)))?;
-        let circuit_bytes = bincode::serialize(circuit.get_verifier_config_ref())
+        let trusted_verifier = psy_prover::signature::users::multisig_user::trusted_multisig_verifier()
+            .map_err(|e| JsError::new(&format!("Multisig verifier unavailable: {}", e)))?;
+        let circuit_bytes = bincode::serialize(&trusted_verifier)
             .map_err(|e| JsError::new(&format!("Serialize multisig circuit verifier: {}", e)))?;
         if saved_bytes != circuit_bytes {
             return Err(JsError::new("multisig saved verifier differs from circuit"));
@@ -2977,29 +3005,7 @@ impl WasmRpcServer {
         let private_key = QHashOut::<F>::from_str(private_key_str)
             .map_err(|e| JsError::new(&format!("Parse private key error: {}", e)))?;
 
-        let fingerprint = match sign_type {
-            "zk" => psy_prover::wallet::memory_wallet::get_zk_fingerprint(),
-            "secp256k1" => psy_prover::wallet::memory_wallet::get_secp256k1_fingerprint(),
-            "eth-personal-secp256k1" => {
-                psy_prover::wallet::memory_wallet::get_eth_personal_secp256k1_fingerprint()
-            }
-            "software-defined-dpn" | "software-defined-plonky2" | "sd-key" => {
-                let fp = fingerprint.ok_or_else(|| {
-                    JsError::new(&format!(
-                        "fingerprint is required for {} sign type",
-                        sign_type
-                    ))
-                })?;
-                QHashOut::<F>::from_str(&fp)
-                    .map_err(|e| JsError::new(&format!("Parse fingerprint error: {}", e)))?
-            }
-            _ => {
-                return Err(JsError::new(&format!(
-                    "Unsupported sign type: {}",
-                    sign_type
-                )))
-            }
-        };
+        let fingerprint = Self::signing_fingerprint(sign_type, fingerprint.as_deref())?;
 
         let pk_hash = self
             .wallet_session
@@ -3019,29 +3025,7 @@ impl WasmRpcServer {
         let private_key = QHashOut::<F>::from_str(private_key_str)
             .map_err(|e| JsError::new(&format!("Parse private key error: {}", e)))?;
 
-        let fingerprint = match sign_type {
-            "zk" => psy_prover::wallet::memory_wallet::get_zk_fingerprint(),
-            "secp256k1" => psy_prover::wallet::memory_wallet::get_secp256k1_fingerprint(),
-            "eth-personal-secp256k1" => {
-                psy_prover::wallet::memory_wallet::get_eth_personal_secp256k1_fingerprint()
-            }
-            "software-defined-dpn" | "software-defined-plonky2" | "sd-key" => {
-                let fp = fingerprint.ok_or_else(|| {
-                    JsError::new(&format!(
-                        "fingerprint is required for {} sign type",
-                        sign_type
-                    ))
-                })?;
-                QHashOut::<F>::from_str(&fp)
-                    .map_err(|e| JsError::new(&format!("Parse fingerprint error: {}", e)))?
-            }
-            _ => {
-                return Err(JsError::new(&format!(
-                    "Unsupported sign type: {}",
-                    sign_type
-                )))
-            }
-        };
+        let fingerprint = Self::signing_fingerprint(sign_type, fingerprint.as_deref())?;
 
         let pk_hash = self
             .wallet_session
@@ -3074,6 +3058,15 @@ impl WasmRpcServer {
             .await
             .map_err(|e| JsError::new(&format!("Register sd key circuit error: {}", e)))?;
         Ok(fingerprint.to_string())
+    }
+
+    #[wasm_bindgen]
+    pub fn get_builtin_public_key_hash(&self, private_key: &str, sign_type: &str, fingerprint: Option<String>) -> Result<String, JsError> {
+        let private_key = QHashOut::<F>::from_str(private_key).map_err(|e| JsError::new(&e.to_string()))?;
+        let fingerprint = Self::signing_fingerprint(sign_type, fingerprint.as_deref())?;
+        let info = psy_prover::wallet::memory_wallet::get_public_key_info(private_key, fingerprint)
+            .map_err(|e| JsError::new(&e.to_string()))?;
+        Ok(info.to_hash::<psy_data::config::store_config::PsyHasher>().to_string())
     }
 
     #[wasm_bindgen]

@@ -149,7 +149,7 @@ export class WasmRpcServer {
      * Returns the submitted tx's end-user-leaf hash (hex QHashOut) after a newer
      * checkpoint reaches the submitted end nonce.
      */
-    exec_claim_with_external_proof_json(pk_hash: string, note_proof_bincode_b64: string, nullifier_json: string, owner_json: string, amount: string, user_tree_root_json: string, checkpoint_id: string, note_root_slot: string, contract_id: string, random0: string, random1: string, note_proof_fingerprint_json?: string | null, note_verifier_data_json?: string | null): Promise<string>;
+    exec_claim_with_external_proof_json(pk_hash: string, note_proof_bincode_b64: string, nullifier_json: string, note_commitment_json: string, owner_json: string, amount: string, user_tree_root_json: string, checkpoint_id: string, note_root_slot: string, contract_id: string, random0: string, random1: string, note_proof_fingerprint_json?: string | null, note_verifier_data_json?: string | null): Promise<string>;
     exec_contract_call_json(pk_hash: string, call_data_json: string): Promise<string>;
     exec_contract_call_with_trace_json(pk_hash: string, call_data_json: string): Promise<string>;
     /**
@@ -175,6 +175,7 @@ export class WasmRpcServer {
     exec_shield_claim_deposit_json(pk_hash: string, token_address_u32x8_json: string, l2_token_contract_id_json: string, amount_u32x8_json: string, source_chain_index: string, deposit_index: string, deposit_root_json: string, nullifier_hash_json: string, note_commitment_json: string, deposit_proof_bincode_b64: string, random0: string, random1: string, contract_id: string, deposit_proof_fingerprint_json?: string | null): Promise<string>;
     generate_batch_claim_tx_trace_json(pk_hash: string, items_json: string): Promise<string>;
     generate_tx_trace_json(pk_hash: string, call_data_json: string): Promise<string>;
+    get_builtin_public_key_hash(private_key: string, sign_type: string, fingerprint?: string | null): string;
     get_deploy_contract_cmd_json(deployer: bigint, circuit_defs_json: string): string;
     get_layout_aware_deploy_contract_cmd_json(deployer: bigint, circuit_defs_json: string, abi_json: string): Promise<string>;
     get_random_keypair_json(): Promise<string>;
@@ -304,6 +305,8 @@ export class WasmRpcServer {
     trace_proof_job_step_indices_json(envelope_json: string): string;
 }
 
+export function getSignatureCircuits(): string;
+
 export function init_logging(): void;
 
 export function main(): void;
@@ -316,6 +319,7 @@ export interface InitOutput {
     readonly __wbg_wasmpsyconfig_free: (a: number, b: number) => void;
     readonly __wbg_wasmpsyconfigbuilder_free: (a: number, b: number) => void;
     readonly __wbg_wasmrpcserver_free: (a: number, b: number) => void;
+    readonly getSignatureCircuits: () => [number, number];
     readonly init_logging: () => void;
     readonly main: () => void;
     readonly wasmconstants_config_path: () => [number, number];
@@ -353,12 +357,13 @@ export interface InitOutput {
     readonly wasmrpcserver_deploy_contract_json: (a: number, b: bigint, c: number, d: number) => any;
     readonly wasmrpcserver_eth_personal_registration_challenge: (a: number, b: number) => any;
     readonly wasmrpcserver_exec_claim_batch_json: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly wasmrpcserver_exec_claim_with_external_proof_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number, t: number, u: number, v: number, w: number, x: number, y: number, z: number, a1: number) => any;
+    readonly wasmrpcserver_exec_claim_with_external_proof_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number, t: number, u: number, v: number, w: number, x: number, y: number, z: number, a1: number, b1: number, c1: number) => any;
     readonly wasmrpcserver_exec_contract_call_json: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly wasmrpcserver_exec_contract_call_with_trace_json: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly wasmrpcserver_exec_shield_claim_deposit_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number, t: number, u: number, v: number, w: number, x: number, y: number, z: number, a1: number, b1: number, c1: number) => any;
     readonly wasmrpcserver_generate_batch_claim_tx_trace_json: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly wasmrpcserver_generate_tx_trace_json: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly wasmrpcserver_get_builtin_public_key_hash: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
     readonly wasmrpcserver_get_deploy_contract_cmd_json: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
     readonly wasmrpcserver_get_layout_aware_deploy_contract_cmd_json: (a: number, b: bigint, c: number, d: number, e: number, f: number) => any;
     readonly wasmrpcserver_get_random_keypair_json: (a: number) => any;

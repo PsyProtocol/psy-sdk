@@ -2,13 +2,22 @@ import fs from "fs";
 import path from "path";
 import { spawnSync } from "child_process";
 import { fileURLToPath } from "url";
+import {
+    assertWasmHasNoHostPaths,
+    planWasmPathRemap,
+    wasmPackEnvWithPathRemap,
+} from "./wasm-path-privacy.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const wasmPath = path.join(__dirname, "./psy_prover_bg.wasm");
+const rustSdkDir = path.resolve(__dirname, "../../../../../psy-rust-sdk");
+// One plan per producer run: drives the wasm-pack environment of BOTH targets
+// and every artifact scan below, including the SKIP_WASM_PACK re-encode path.
+const pathRemapPlan = planWasmPathRemap([rustSdkDir]);
 
-function runWasmPack(target: "web" | "nodejs", outDir: string, rustSdkDir: string) {
+function runWasmPack(target: "web" | "nodejs", outDir: string) {
     const args = [
         "build",
         "--target",
@@ -20,18 +29,22 @@ function runWasmPack(target: "web" | "nodejs", outDir: string, rustSdkDir: strin
         "--no-pack",
         "--release",
         "--no-opt",
+        "--mode",
+        "no-install",
         "--",
         "--locked",
     ];
     const result = spawnSync("wasm-pack", args, {
         cwd: rustSdkDir,
         stdio: "inherit",
-        env: process.env,
+        env: wasmPackEnvWithPathRemap(process.env, pathRemapPlan),
     });
 
     if (result.status !== 0) {
         throw new Error(`wasm-pack build failed for target "${target}"`);
     }
+
+    assertWasmHasNoHostPaths(fs.readFileSync(path.join(outDir, "psy_prover_bg.wasm")), pathRemapPlan.forbiddenRoots);
 }
 
 function ensureWasmArtifacts() {
@@ -45,7 +58,6 @@ function ensureWasmArtifacts() {
 
     console.log("Building prover WASM artifacts via wasm-pack...");
 
-    const rustSdkDir = path.resolve(__dirname, "../../../../../psy-rust-sdk");
     const webOutDir = path.resolve(__dirname);
     const nodeOutDir = path.resolve(__dirname, "../local-prover");
 
@@ -64,8 +76,8 @@ function ensureWasmArtifacts() {
         }
     }
 
-    runWasmPack("web", webOutDir, rustSdkDir);
-    runWasmPack("nodejs", nodeOutDir, rustSdkDir);
+    runWasmPack("web", webOutDir);
+    runWasmPack("nodejs", nodeOutDir);
 
     const gitignoreTemplate = path.resolve(__dirname, "../../../../../.github/templates/.gitignore.wasm");
     if (fs.existsSync(gitignoreTemplate)) {
@@ -81,6 +93,12 @@ function ensureWasmArtifacts() {
 ensureWasmArtifacts();
 
 const wasmBuffer = fs.readFileSync(wasmPath);
+assertWasmHasNoHostPaths(wasmBuffer, pathRemapPlan.forbiddenRoots);
+const module = new WebAssembly.Module(wasmBuffer);
+if (!WebAssembly.Module.exports(module).some(entry => entry.name === "getSignatureCircuits" && entry.kind === "function")) {
+    throw new Error("Prover WASM lacks getSignatureCircuits. Rebuild without SKIP_WASM_PACK.");
+}
+
 const base64Chunks = wasmBuffer.toString("base64").match(/.{1,65536}/g) ?? [];
 const base64ChunkString = base64Chunks.map((chunk) => `    ${JSON.stringify(chunk)},`).join("\n");
 
@@ -119,12 +137,21 @@ function decodeBase64(chunks: string[]): Uint8Array {
     throw new Error("No base64 decoder is available in this environment");
 }
 
-export const wasmBinary = decodeBase64(base64Chunks);
+let binary: Uint8Array | undefined;
+
+export function getWasmBinary(): Uint8Array {
+    return binary ??= decodeBase64(base64Chunks);
+}
 `;
 
-// Write to output file
-const outputPath = path.join(__dirname, './wasm-binary.ts');
-fs.writeFileSync(outputPath, moduleContent);
+const generatedDir = path.join(__dirname, "generated");
+fs.mkdirSync(generatedDir, { recursive: true });
+fs.writeFileSync(path.join(generatedDir, "wasm-binary.ts"), moduleContent);
+
+// Preserve the public Uint8Array export for callers that explicitly import the binary.
+fs.writeFileSync(path.join(__dirname, "wasm-binary.ts"), `import { getWasmBinary } from "./generated/wasm-binary";
+export const wasmBinary = getWasmBinary();
+`);
 
 console.log('WASM binary module generated successfully!');
 console.log(`Size: ${wasmBuffer.length} bytes`);
