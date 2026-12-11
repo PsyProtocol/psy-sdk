@@ -9,6 +9,8 @@ describe('config: presets', () => {
   test('testnet preset resolves with derived urls', () => {
     const net = resolveNetworkDefinition('testnet')
     expect(net.name).toBe('testnet')
+    expect(net.urls.indexer).toBe('')
+    expect(net.urls.psyServices).toBe('https://services-stg.psy-protocol.xyz')
     expect(net.l1.chainId).toBe(11155111)
     expect(net.urls.coordinator).toMatch(/^https?:\/\//)
     expect(net.urls.realm(0)).toMatch(/^https?:\/\//)
@@ -19,6 +21,7 @@ describe('config: presets', () => {
   test('localhost preset resolves (chainId 31337)', () => {
     const net = resolveNetworkDefinition('localhost')
     expect(net.l1.chainId).toBe(31337)
+    expect(net.urls.indexer).toBe('http://127.0.0.1:8080/v1/graphql')
     expect(net.urls.realm(1)).toBeTruthy()
   })
 
@@ -48,6 +51,13 @@ describe('config: overrides', () => {
     expect(net.l1.chainId).toBe(11155111)
     // the preset object itself is not mutated
     expect(testnet.psy.prove_proxy_url).toBe(proxyBefore)
+  })
+
+  test('explicit indexer overrides remain independent of the default testnet preset', () => {
+    const custom = 'https://example.test/graphql'
+    const net = resolveNetworkDefinition('testnet', { psy: { indexer_graphql_url: [custom] } })
+    expect(net.urls.indexer).toBe(custom)
+    expect(resolveNetworkDefinition('testnet').urls.indexer).toBe('')
   })
 
   test('arrays replace, objects merge', () => {
