@@ -47,7 +47,7 @@ export interface TypeDefinition {
 
 export interface ArrayType {
     type: "Array";
-    inner_type: string;
+    inner_type: string | ArrayType;
     length: number;
 }
 

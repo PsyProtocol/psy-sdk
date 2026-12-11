@@ -1,5 +1,5 @@
-import { initSync, WasmRpcServer, WasmPsyConfig, WasmPsyConfigBuilder, WasmConstants } from "./psy_prover";
-import { wasmBinary } from "./wasm-binary";
+import { WasmRpcServer, WasmPsyConfig, WasmPsyConfigBuilder, WasmConstants } from "./psy_prover";
+import { initWasmSync } from "./init";
 import { PrivateKey, PublicKey, QHashOut, U8Bytes } from "../core";
 import {
     ContractCallArgs,
@@ -30,25 +30,7 @@ import { ZKPublicKeyInfo } from "../types";
 import { PsyJSON } from "../utils";
 import { PsyNetworkConfig } from "../config";
 
-let isWasmInitialized = false;
-
-// Synchronous WASM initialization function
-export function initWasmSync(): void {
-    if (isWasmInitialized) {
-        return;
-    }
-
-    try {
-        // Initialize synchronously with pre-compiled binary data
-        initSync({ module: wasmBinary });
-        isWasmInitialized = true;
-
-        console.log("WASM initialized synchronously from binary data");
-    } catch (error) {
-        console.error("Failed to initialize WASM:", error);
-        throw error;
-    }
-}
+export { initWasmSync } from "./init";
 
 export class PsyWasmWebProverProvider implements IPsyUserProverProvider {
     // Synchronous wasm server handle for backwards compat with wallet callers

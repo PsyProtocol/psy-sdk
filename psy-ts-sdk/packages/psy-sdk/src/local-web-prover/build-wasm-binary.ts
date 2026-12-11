@@ -94,6 +94,11 @@ ensureWasmArtifacts();
 
 const wasmBuffer = fs.readFileSync(wasmPath);
 assertWasmHasNoHostPaths(wasmBuffer, pathRemapPlan.forbiddenRoots);
+const module = new WebAssembly.Module(wasmBuffer);
+if (!WebAssembly.Module.exports(module).some(entry => entry.name === "getSignatureCircuits" && entry.kind === "function")) {
+    throw new Error("Prover WASM lacks getSignatureCircuits. Rebuild without SKIP_WASM_PACK.");
+}
+
 const base64Chunks = wasmBuffer.toString("base64").match(/.{1,65536}/g) ?? [];
 const base64ChunkString = base64Chunks.map((chunk) => `    ${JSON.stringify(chunk)},`).join("\n");
 
@@ -132,12 +137,21 @@ function decodeBase64(chunks: string[]): Uint8Array {
     throw new Error("No base64 decoder is available in this environment");
 }
 
-export const wasmBinary = decodeBase64(base64Chunks);
+let binary: Uint8Array | undefined;
+
+export function getWasmBinary(): Uint8Array {
+    return binary ??= decodeBase64(base64Chunks);
+}
 `;
 
-// Write to output file
-const outputPath = path.join(__dirname, './wasm-binary.ts');
-fs.writeFileSync(outputPath, moduleContent);
+const generatedDir = path.join(__dirname, "generated");
+fs.mkdirSync(generatedDir, { recursive: true });
+fs.writeFileSync(path.join(generatedDir, "wasm-binary.ts"), moduleContent);
+
+// Preserve the public Uint8Array export for callers that explicitly import the binary.
+fs.writeFileSync(path.join(__dirname, "wasm-binary.ts"), `import { getWasmBinary } from "./generated/wasm-binary";
+export const wasmBinary = getWasmBinary();
+`);
 
 console.log('WASM binary module generated successfully!');
 console.log(`Size: ${wasmBuffer.length} bytes`);

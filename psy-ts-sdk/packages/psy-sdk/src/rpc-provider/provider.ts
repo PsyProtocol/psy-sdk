@@ -16,11 +16,11 @@ export class RpcProvider {
   }
 
   async getLastClaimCheckpointId(checkpointId: Felt, userId: Felt): Promise<Felt> {
-    return this.realmRpcProvider.getRpcProviderByUserId(userId).getSlotValue(checkpointId, userId, 0, 1n);
+    return BigInt(await this.realmRpcProvider.getRpcProviderByUserId(userId).getSlotValue(checkpointId, userId, 0, 1n));
   }
 
   async getPsyBalance(checkpointId: Felt, userId: Felt): Promise<Felt> {
-    return this.realmRpcProvider.getRpcProviderByUserId(userId).getSlotValue(checkpointId, userId, 0, 0n);
+    return BigInt(await this.realmRpcProvider.getRpcProviderByUserId(userId).getSlotValue(checkpointId, userId, 0, 0n));
   }
 
   async checkTxIsConfirmed(checkpointId: Felt, pkHash: string, txHash: string): Promise<boolean> {

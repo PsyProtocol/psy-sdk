@@ -10,7 +10,7 @@ export class RecursiveDecoder {
     private registerDefaultDecoders(): void {
         this.decoders.set("uint256", (data) => BigInt(data));
         this.decoders.set("Felt", (data) => BigInt(data));
-        this.decoders.set("bool", (data) => data !== BigInt(0));
+        this.decoders.set("bool", (data) => BigInt(data) !== 0n);
         this.decoders.set("address", (data) => {
             const addr = data.toString(16).padStart(40, "0");
             return "0x" + addr;
@@ -143,21 +143,12 @@ export class RecursiveDecoder {
         if (typeof typeName === "object" && typeName !== null) {
             // Array type: decode each element
             if (typeName.type === "Array") {
-                const innerType = typeof typeName.inner_type === "string" ? typeName.inner_type : "Felt";
-                const length = typeName.length ?? rawFelts.length - index;
-                const result: any[] = [];
-                for (let i = 0; i < length; i++) {
-                    // Try struct decode for inner_type
-                    const structDef = structs.get(innerType);
-                    if (structDef) {
-                        const elementOffset = index + i * this.structFeltSize(structDef, structs);
-                        result.push(this.decodeStruct(structDef, elementOffset, rawFelts, structs, [...pathInfo.path, String(i)]));
-                    } else {
-                        const elemFelt = rawFelts[index + i] ?? BigInt(0);
-                        result.push(BigInt(elemFelt));
-                    }
-                }
-                return result;
+                const innerType = typeName.inner_type;
+                const stride = this.typeFeltSize(innerType, structs);
+                return Array.from({ length: typeName.length }, (_, i) =>
+                    this.decodeField({ ...pathInfo, type: innerType, path: [...pathInfo.path, String(i)] },
+                        index + i * stride, rawFelts, structs)
+                );
             }
             // Unknown object type: fall through to BigInt
             return BigInt(rawValue);
@@ -181,10 +172,11 @@ export class RecursiveDecoder {
         // Check type name for primitive type hints
         const lowerType = typeStr.toLowerCase();
         if (lowerType === "bool") {
-            return rawValue !== BigInt(0);
+            return BigInt(rawValue) !== 0n;
         }
-        if (lowerType === "felt" || lowerType === "u32" || lowerType === "hash") {
-            return BigInt(rawValue);
+        if (lowerType === "hash") {
+            if (index + 4 > rawFelts.length) throw new Error("Expected four felts for Hash");
+            return rawFelts.slice(index, index + 4).map(BigInt);
         }
 
         return BigInt(rawValue);
@@ -200,6 +192,7 @@ export class RecursiveDecoder {
         const result: any = {};
         let offset = startIndex;
         for (const field of structDef.fields) {
+            if (field.felt_size === 0) continue;
             const fieldPath = [...path, field.name];
             result[field.name] = this.decodeField(
                 { path: fieldPath, type: field.type, typeId: field.typeId },
@@ -217,10 +210,11 @@ export class RecursiveDecoder {
         structs: Map<string, { name: string; fields: any[] }>,
         explicitSize?: number
     ): number {
-        if (typeof explicitSize === "number" && Number.isFinite(explicitSize) && explicitSize > 0) {
+        if (typeof explicitSize === "number" && Number.isFinite(explicitSize) && explicitSize >= 0) {
             return explicitSize;
         }
         if (typeof type === "string") {
+            if (type === "Hash") return 4;
             const structDef = structs.get(type);
             return structDef ? this.structFeltSize(structDef, structs) : 1;
         }

@@ -1,10 +1,10 @@
 // packages/codegen/src/generator/index.ts
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "fs";
-import { join } from "path";
+import { dirname, join } from "path";
 import { OriginalFormatContractGenerator } from "./original-format-generator";
-import { TypesGenerator } from "./types-generator";
 import { DecoderGenerator } from "./decoder-generator";
+import { TypesGenerator } from "./types-generator";
 import { AbiConverter } from "../converters/abi-converter";
 import { AbiInput, isAbi } from "../types/abi-format";
 import { PsyJSON } from "@psy-protocol/psy-sdk";
@@ -48,10 +48,16 @@ export class SDKGenerator {
 
         const files = new Map<string, string>();
 
-        // Generate decoder
-        console.log("📝 Generating decoder...");
-        const decoderGenerator = new DecoderGenerator();
-        files.set("decoder.ts", decoderGenerator.generate());
+        // Emit the same runtime used by dynamic contracts into the standalone SDK.
+        const sourceDir = join(__dirname, "../../src");
+        files.set("decoder.ts", new DecoderGenerator().generate());
+        for (const [output, source] of [
+            ["proxy.ts", "runtime/proxy.ts"],
+            ["runtime/serializer.ts", "runtime/serializer.ts"],
+            ["types/abi-format.ts", "types/abi-format.ts"],
+        ]) {
+            files.set(output, readFileSync(join(sourceDir, source), "utf8"));
+        }
 
         // Generate types
         console.log("📝 Generating types...");
@@ -185,6 +191,7 @@ await contract.mint(1000n);
 
     private writeFile(filename: string, content: string): void {
         const filepath = join(this.outputDir, filename);
+        mkdirSync(dirname(filepath), { recursive: true });
         writeFileSync(filepath, content, "utf-8");
         console.log(`  📄 Written: ${filename}`);
     }
