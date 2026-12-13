@@ -6,10 +6,15 @@
   "types": "dist/index.d.ts",
   "files": [
     "dist",
-    "abi"
+    "abi",
+    "src/runtime/decoder.ts",
+    "src/runtime/proxy.ts",
+    "src/runtime/serializer.ts",
+    "src/types/abi-format.ts"
   ],
   "scripts": {
     "clean": "rm -rf dist && find generated -mindepth 1 ! -name '.gitkeep' ! -name 'tsconfig.json' ! -name 'package.json' -delete",
+    "test": "node --require tsx/cjs --test tests/contract-regression.cjs",
     "build": "tsc -p tsconfig.build.json",
     "generate": "tsx src/cli.ts -i ./abi/contract.abi.json -o ./generated",
     "postgenerate": "prettier --write ./generated/**/*.ts",

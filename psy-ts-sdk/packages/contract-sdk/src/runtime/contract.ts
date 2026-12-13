@@ -1,9 +1,10 @@
 import { AbiConverter } from "../converters/abi-converter";
-import { AbiInput, FieldPath, InternalContract, InternalFunction, InternalStruct } from "../types/abi-format";
+import { AbiInput, InternalContract, InternalFunction, InternalStruct } from "../types/abi-format";
 import { RecursiveDecoder } from "./decoder";
 import { createMerkleHelper } from "./merkle-helper";
 import { createVariableProxy, IFlatVariablePosition } from "./proxy";
 import { Felt, IContractProvider, IContractStateReader, ISigner } from "./types";
+import { serializeArgs } from "./serializer";
 import "./types"; // side-effect: patches Array.prototype.toFelts
 
 export interface ContractOptions {
@@ -15,59 +16,6 @@ export interface ContractOptions {
 // Detect whether a function is a view (read-only) call.
 function isViewCall(fn: InternalFunction): boolean {
     return fn.state_mutability === "view";
-}
-
-function serializeArg(
-    arg: any,
-    type: string | { type: "Array"; inner_type: string; length: number } | undefined,
-    structs: Map<string, InternalStruct>
-): Felt[] {
-    if (arg && typeof arg === "object" && typeof arg.toFelts === "function") {
-        return arg.toFelts();
-    }
-
-    if (typeof type === "string") {
-        const struct = structs.get(type);
-        if (struct && arg && typeof arg === "object" && !Array.isArray(arg)) {
-            const felts: Felt[] = [];
-            for (const field of struct.fields) {
-                const fieldValue = arg[field.name];
-                if (fieldValue === undefined) {
-                    throw new Error(`Missing field "${field.name}" for struct "${type}"`);
-                }
-                felts.push(...serializeArg(fieldValue, field.type, structs));
-            }
-            return felts;
-        }
-        return [typeof arg === "bigint" ? arg : BigInt(arg)];
-    }
-
-    if (typeof type === "object" && type.type === "Array") {
-        if (!Array.isArray(arg)) {
-            throw new Error(`Expected array for parameter, got ${typeof arg}`);
-        }
-        const felts: Felt[] = [];
-        for (const item of arg) {
-            felts.push(...serializeArg(item, type.inner_type, structs));
-        }
-        return felts;
-    }
-
-    return [typeof arg === "bigint" ? arg : BigInt(arg)];
-}
-
-function serializeArgs(
-    args: any[],
-    fieldPaths: FieldPath[],
-    structs: Map<string, InternalStruct>
-): Felt[] {
-    const felts: Felt[] = [];
-    for (let i = 0; i < fieldPaths.length; i++) {
-        const fieldPath = fieldPaths[i];
-        const arg = args[i];
-        felts.push(...serializeArg(arg, fieldPath.type, structs));
-    }
-    return felts;
 }
 
 export class Contract {

@@ -1,6 +1,5 @@
 // packages/codegen/src/converters/abi-converter.ts
 
-import { PsyJSON } from "@psy-protocol/psy-sdk";
 import {
     AbiInput,
     Abi,
@@ -443,7 +442,7 @@ export class AbiConverter {
             case "array":
                 return {
                     type: "Array",
-                    inner_type: this.abiItemTypeName(ref.item),
+                    inner_type: this.typeRefToLegacyType(ref.item),
                     length: ref.length,
                 };
             case "map":
@@ -490,26 +489,9 @@ export class AbiConverter {
 
     // Register struct types and array types found in fields.
     // Get the type ID for simple or array types.
-    private getTypeId(type: string | ArrayType): number {
-        if (typeof type === "string") {
-            const typeId = this.typeRegistry.get(type);
-            if (typeId === undefined) {
-                throw new Error(`Unknown type: ${type}`);
-            }
-            return typeId;
-        } else if (type.type === "Array") {
-            const arrayTypeName = `${type.inner_type}[]`;
-            let typeId = this.typeRegistry.get(arrayTypeName);
-            // If array type is not registered, automatically register it
-            if (typeId === undefined) {
-                // First ensure the inner type is registered
-                this.getTypeId(type.inner_type);
-                // Then register the array type
-                typeId = this.typeIdCounter++;
-                this.typeRegistry.set(arrayTypeName, typeId);
-            }
-            return typeId;
-        }
-        throw new Error(`Invalid type: ${PsyJSON.stringify(type)}`);
+    private getTypeId(type: string): number {
+        const id = this.typeRegistry.get(type);
+        if (id === undefined) throw new Error(`Unknown type: ${type}`);
+        return id;
     }
 }

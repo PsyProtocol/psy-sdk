@@ -47,8 +47,7 @@ const structVariableProxy = {
             throw new Error(`Unknown property: ${prop}`);
         }
 
-        const fieldOffset = target.helper.add(target.newOffsetIndex, BigInt(child.offset));
-        return createVariableProxy(target.helper, child, fieldOffset);
+        return createVariableProxy(target.helper, child, target.newOffsetIndex);
     },
 };
 
@@ -88,20 +87,10 @@ export function createVariableProxy(
     position: IFlatVariablePosition,
     baseIndex: any
 ): any {
+    const newOffsetIndex = helper.add(baseIndex, position.offset);
     if (isPrimitiveVariable(position)) {
-        return readPrimitiveValue(helper, position, baseIndex);
+        return readPrimitiveValue(helper, position, newOffsetIndex);
     }
-
-    if (position.name === "[]") {
-        if (position.children.length === 0) {
-            return readPrimitiveValue(helper, position, baseIndex);
-        } else {
-            return new Proxy({ helper, position, newOffsetIndex: baseIndex }, structVariableProxy);
-        }
-    }
-
-    const newOffsetIndex =
-        (position.offset === 0 || position.offset === BigInt(0)) ? baseIndex : helper.add(baseIndex, position.offset);
 
     if (isArrayVariable(position)) {
         return new Proxy({ helper, position, newOffsetIndex }, arrayVariableProxy);

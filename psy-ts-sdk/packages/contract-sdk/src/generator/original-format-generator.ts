@@ -135,201 +135,13 @@ import { IContractStateReader } from '@psy-protocol/psy-sdk';
 import { Felt, GHash, IContractProvider, ISigner, PsyFixedArray, u32 } from './types';
 import { keccak256, toBeHex, zeroPadValue } from 'ethers';
 
-// Inline Merkle proxy types and implementation
-interface IMerkleProxyHelper {
-  add: (a: any, b: any) => any;
-  mul: (a: any, b: any) => any;
-  simplify: (x: any) => any;
-  getHashFelt: (index: any) => any;
-  setHashFelt: (index: any, value: any) => any;
-  resolveFelt: (value: any) => any;
-}
+import { createVariableProxy, IMerkleProxyHelper, wrapMerkleProxyHelperBasicSimplifier } from './proxy';
+import { serializeStructFields, serializeArgs } from './runtime/serializer';
+import type { InternalStruct } from './types/abi-format';
 
-interface IFlatVariablePosition {
-  name: string;
-  offset: number | bigint;
-  array_length: number | bigint;
-  nth_size: number | bigint;
-  children: IFlatVariablePosition[];
-}
-
-// Inline Merkle proxy implementation
-const arrayVariableProxy = {
-  get(target: any, prop: any, receiver: any) {
-    if (prop === Symbol.iterator) {
-      return function* () {
-        for (let i = BigInt(0); i < target.position.array_length; i++) {
-          yield target.helper.add(
-            target.newOffsetIndex,
-            target.helper.mul(target.position.nth_size, i)
-          );
-        }
-      };
-    }
-    
-    if (prop === 'length') {
-      return target.position.array_length;
-    }
-    
-    // For array element access, calculate the element's base offset
-    const index = BigInt(prop);
-    const elementOffset = target.helper.mul(target.position.nth_size, index);
-    const elementBaseOffset = target.helper.add(target.newOffsetIndex, elementOffset);
-    
-    // Pass the array element (children[0]) to createVariableProxy
-    // This should be the [] element
-    return createVariableProxy(
-      target.helper,
-      target.position.children[0],
-      elementBaseOffset
-    );
-  },
-};
-
-const structVariableProxy = {
-  get(target: any, prop: any, receiver: any) {
-    const child = target.position.children.find((x: any) => x.name === prop);
-    if (!child) {
-      throw new Error(\`Unknown property: \${prop}\`);
-    }
-    
-    // For struct fields, add the field's offset to the current base
-    // Make sure we're using the child's offset, not any nth_size
-    const fieldOffset = target.helper.add(target.newOffsetIndex, BigInt(child.offset));
-    
-    return createVariableProxy(
-      target.helper,
-      child,
-      fieldOffset
-    );
-  },
-};
-
-function isPrimitiveVariable(position: IFlatVariablePosition): boolean {
-  return position.children.length === 0;
-}
-
-function primitiveWidth(position: IFlatVariablePosition): bigint {
-  if (typeof position.nth_size === 'bigint') {
-    return position.nth_size > 0n ? position.nth_size : 1n;
-  }
-  return position.nth_size > 0 ? BigInt(position.nth_size) : 1n;
-}
-
-function readPrimitiveValue(
-  helper: IMerkleProxyHelper,
-  position: IFlatVariablePosition,
-  baseIndex: any
-): any {
-  const width = primitiveWidth(position);
-  if (width === 1n) {
-    return helper.getHashFelt(baseIndex);
-  }
-  return Promise.all(
-    Array.from({ length: Number(width) }, (_, i) =>
-      helper.getHashFelt(helper.add(baseIndex, BigInt(i)))
-    )
-  );
-}
-
-function isArrayVariable(position: IFlatVariablePosition): boolean {
-  return position.children.length === 1 && position.children[0].name === '[]';
-}
-
-function createVariableProxy(
-  helper: IMerkleProxyHelper,
-  position: IFlatVariablePosition,
-  baseIndex: any
-): any {
-  // For primitive variables, the baseIndex already includes all necessary offsets
-  if (isPrimitiveVariable(position)) {
-    return readPrimitiveValue(helper, position, baseIndex);
-  }
-  
-  // Special handling for array elements marked with '[]'
-  if (position.name === '[]') {
-    // This is an array element template - don't add its offset as it's already included in baseIndex
-    // The [] element itself is NEVER an array - it's either a primitive or a struct
-    
-    // Check if it has children (struct) or not (primitive)
-    if (position.children.length === 0) {
-      // Primitive array element
-      return readPrimitiveValue(helper, position, baseIndex);
-    } else {
-      // Struct array element - create struct proxy
-      return new Proxy({ helper, position, newOffsetIndex: baseIndex }, structVariableProxy);
-    }
-  }
-  
-  // For other complex variables, add the offset
-  const newOffsetIndex = position.offset === BigInt(0)
-    ? baseIndex
-    : helper.add(baseIndex, position.offset);
-  
-  if (isArrayVariable(position)) {
-    return new Proxy({ helper, position, newOffsetIndex }, arrayVariableProxy);
-  }
-  
-  return new Proxy({ helper, position, newOffsetIndex }, structVariableProxy);
-}
-
-function wrapMerkleProxyHelperBasicSimplifier(
-  helper: IMerkleProxyHelper
-): IMerkleProxyHelper {
-  const isZero = (x: any): boolean => {
-    return typeof x === 'number' ? x === 0
-      : typeof x === 'bigint' ? x === BigInt(0)
-      : typeof x === 'string' ? x === '0'
-      : false;
-  };
-
-  const isOne = (x: any): boolean => {
-    return typeof x === 'number' ? x === 1
-      : typeof x === 'bigint' ? x === BigInt(1)
-      : typeof x === 'string' ? x === '1'
-      : false;
-  };
-
-  const isNumeric = (x: any): boolean => {
-    return (
-      typeof x === 'number' ||
-      typeof x === 'bigint' ||
-      (typeof x === 'string' && x.charCodeAt(0) >= 0x30 && x.charCodeAt(0) <= 0x39)
-    );
-  };
-
-  const simplify = (x: any) => {
-    if (typeof x === 'bigint') return x;
-    else if (isNumeric(x)) return BigInt(x);
-    else return helper.simplify(x);
-  };
-
-  const resolveFelt = (value: any) => {
-    if (typeof value === 'bigint') return value;
-    else if (isNumeric(value)) return BigInt(value);
-    else if (typeof value === 'string') return helper.resolveFelt(value);
-    else return value;
-  };
-
-  const add = (a: any, b: any) => {
-    if (isZero(a)) return simplify(b);
-    else if (isZero(b)) return simplify(a);
-    else if (typeof a === 'bigint' && typeof b === 'bigint') return a + b;
-    else if (isNumeric(a) && isNumeric(b)) return BigInt(a) + BigInt(b);
-    else return helper.add(resolveFelt(a), resolveFelt(b));
-  };
-
-  const mul = (a: any, b: any) => {
-    if (isZero(a) || isZero(b)) return BigInt(0);
-    else if (isOne(a)) return simplify(b);
-    else if (isOne(b)) return simplify(a);
-    else if (typeof a === 'bigint' && typeof b === 'bigint') return a * b;
-    else if (isNumeric(a) && isNumeric(b)) return BigInt(a) * BigInt(b);
-    else return helper.mul(resolveFelt(a), resolveFelt(b));
-  };
-
-  return { add, mul, simplify, getHashFelt: helper.getHashFelt, setHashFelt: helper.setHashFelt, resolveFelt };
-}`;
+const abiStructs = new globalThis.Map<string, InternalStruct>(
+  (${JSON.stringify(this.contract.structs)} as InternalStruct[]).map((s: InternalStruct): [string, InternalStruct] => [s.name, s])
+);`;
     }
 
     private generateStateVariables(): string {
@@ -339,7 +151,7 @@ function wrapMerkleProxyHelperBasicSimplifier(
 
                 if (!varPos.children || varPos.children.length === 0) {
                     // Simple variable
-                    return `  get ${getterName}(): Promise<Felt> {
+                    return `  get ${getterName}(): Promise<${BigInt(varPos.nth_size) === 4n ? "GHash" : "Felt"}> {
     const proxy = this._stateProxies.get('${getterName}');
     return proxy;
   }`;
@@ -364,33 +176,28 @@ function wrapMerkleProxyHelperBasicSimplifier(
                 const hasReturn = fn.return_size > 0;
                 const returnType = hasReturn ? "Promise<any>" : "Promise<void>";
         
-        const argNames = this.getFunctionArgNames(fn);
-        const serializeCode = argNames.length > 0 ? `
-          const serializedArgs: Felt[] = [];
-          ${argNames.map(name => `
-          const ${name}Value: any = ${name};
-          if (Array.isArray(${name}Value)) {
-            serializedArgs.push(...(${name}Value as Felt[]));
-          } else if (typeof ${name}Value === 'boolean') {
-            serializedArgs.push(${name}Value ? 1n : 0n);
-          } else if (${name}Value && typeof ${name}Value === 'object' && typeof ${name}Value.toFelts === 'function') {
-            serializedArgs.push(...${name}Value.toFelts());
-          } else {
-            serializedArgs.push(${name}Value as Felt);
-          }`).join('\n    ')}
-          ` : "const serializedArgs: Felt[] = [];";
+                const argNames = this.getFunctionArgNames(fn);
+                const serializeCode = `const $args = serializeArgs([${argNames.join(", ")}], ${JSON.stringify(fn.field_flat_paths)}, abiStructs);`;
+                const numericOutputs = fn.return_type_flat_paths.every(field => field.type === "Felt" || field.type === "u32");
+                let decodeCode = "";
+                if (hasReturn) {
+                    // Numeric-only generated methods historically returned a flat felt array.
+                    decodeCode = numericOutputs
+                        ? "\n    return this._decoder.decodeReturnValue($result);"
+                        : `\n    return this._decoder.decodeReturnType(Array.isArray($result) ? $result : [$result], ${JSON.stringify(fn.return_type_flat_paths)}, abiStructs);`;
+                }
 
                 const isView = this.isViewFunction(fn);
                 const dispatchCode = isView
-                    ? `const result = await (this._provider as IContractProvider).callViewFunction(\n      this._contractId,\n      '${fn.name}',\n      serializedArgs,\n      this._signer.publicKey\n    );`
-                    : `const result = await (this._provider as IContractProvider).sendTransaction(\n      this._contractId,\n      '${fn.name}',\n      serializedArgs,\n      this._signer.publicKey\n    );`;
+                    ? `const $result = await (this._provider as IContractProvider).callViewFunction(\n      this._contractId,\n      '${fn.name}',\n      $args,\n      this._signer.publicKey\n    );`
+                    : `const $result = await (this._provider as IContractProvider).sendTransaction(\n      this._contractId,\n      '${fn.name}',\n      $args,\n      this._signer.publicKey\n    );`;
 
                 return `  async ${fn.name}(${params}): ${returnType} {
     if (!this._signer) {
       throw new Error('Signer required for ${isView ? "view" : "state-changing"} functions. Use contract.attach(signer)');
     }
     ${serializeCode}
-    ${dispatchCode}${hasReturn ? "\n    return this._decoder.decodeReturnValue(result);" : ""}
+    ${dispatchCode}${decodeCode}
   }`
             })
             .join("\n\n");
@@ -411,8 +218,8 @@ function wrapMerkleProxyHelperBasicSimplifier(
         }
 
         return fn.field_flat_paths
-            .map((field: any) => {
-                const paramName = field.path[0] || "value";
+            .map((field: any, index: number) => {
+                const paramName = this.parameterName(field, index);
                 const tsType = this.getTypeScriptType(field.type);
                 return `${paramName}: ${tsType}`;
             })
@@ -450,12 +257,17 @@ function wrapMerkleProxyHelperBasicSimplifier(
     return 'Felt';
   }
 
+    private parameterName(field: any, index: number): string {
+        const name = field.path[0] || "value";
+        return ["serializeArgs", "abiStructs", "Array"].includes(name) ? `$param${index}` : name;
+    }
+
     private getFunctionArgNames(fn: any): string[] {
         if (!fn.field_flat_paths || fn.field_flat_paths.length === 0) {
             return [];
         }
 
-        return fn.field_flat_paths.map((field: any) => field.path[0] || "value");
+        return fn.field_flat_paths.map((field: any, index: number) => this.parameterName(field, index));
     }
 
     private generateHelpers(): string {
@@ -574,12 +386,9 @@ function wrapMerkleProxyHelperBasicSimplifier(
     ${constructorAssignments}
   }`;
 
-  const toFeltsBody = this.generateToFeltsBody(struct);
   const toFeltsMethod = `
   toFelts(): Felt[] {
-    const felts: Felt[] = [];
-    ${toFeltsBody}
-    return felts;
+    return serializeStructFields(this, abiStructs.get(${JSON.stringify(structName)})!, abiStructs, ${JSON.stringify(structName)});
   }`;
 
   return `export class ${structName} {
@@ -589,38 +398,4 @@ ${toFeltsMethod}
 }`;
 }
 
-private generateToFeltsBody(struct: any): string {
-  return struct.fields.map(field => {
-    const fieldName = field.name;
-    const fieldType = field.type;
-
-    if (field.felt_size === 0 || fieldType === 'ContractHashMap' || fieldType === 'Map' || fieldType === 'NamespacedMap') {
-      return '';
-    }
-
-    if (fieldType.type === 'Array') {
-      const innerType = fieldType.inner_type;
-      const isStruct = this.contract.structs.some(s => s.name === innerType);
-      if (isStruct) {
-        return `this.${fieldName}.forEach(item => { felts.push(...item.toFelts()); });`;
-      } else {
-        return `this.${fieldName}.forEach(item => { if (Array.isArray(item)) { felts.push(...(item as Felt[])); } else { felts.push(item as Felt); } });`;
-      }
-    }
-
-    if (this.contract.structs.some(s => s.name === fieldType)) {
-      return `felts.push(...this.${fieldName}.toFelts());`;
-    }
-
-    if (fieldType === 'Hash') {
-      return `felts.push(...this.${fieldName});`;
-    }
-
-    if (fieldType === 'Bool' || fieldType === 'bool') {
-      return `felts.push(this.${fieldName} ? 1n : 0n);`;
-    }
-
-    return `felts.push(this.${fieldName});`;
-  }).filter(Boolean).join('\n    ');
-}
 }

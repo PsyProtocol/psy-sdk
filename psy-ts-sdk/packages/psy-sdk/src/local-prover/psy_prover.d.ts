@@ -175,6 +175,7 @@ export class WasmRpcServer {
     exec_shield_claim_deposit_json(pk_hash: string, token_address_u32x8_json: string, l2_token_contract_id_json: string, amount_u32x8_json: string, source_chain_index: string, deposit_index: string, deposit_root_json: string, nullifier_hash_json: string, note_commitment_json: string, deposit_proof_bincode_b64: string, random0: string, random1: string, contract_id: string, deposit_proof_fingerprint_json?: string | null): Promise<string>;
     generate_batch_claim_tx_trace_json(pk_hash: string, items_json: string): Promise<string>;
     generate_tx_trace_json(pk_hash: string, call_data_json: string): Promise<string>;
+    get_builtin_public_key_hash(private_key: string, sign_type: string, fingerprint?: string | null): string;
     get_deploy_contract_cmd_json(deployer: bigint, circuit_defs_json: string): string;
     get_layout_aware_deploy_contract_cmd_json(deployer: bigint, circuit_defs_json: string, abi_json: string): Promise<string>;
     get_random_keypair_json(): Promise<string>;
@@ -303,6 +304,8 @@ export class WasmRpcServer {
     submit_endcap_job_json(envelope_json: string, endcap_output_json: string): Promise<string>;
     trace_proof_job_step_indices_json(envelope_json: string): string;
 }
+
+export function getSignatureCircuits(): string;
 
 export function init_logging(): void;
 

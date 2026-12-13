@@ -241,8 +241,9 @@ export class RealmEdgeRpcProvider extends Provider implements IRealmEdgeRpcProvi
             const slotIndex = BigInt(slot) / 4n;
             const slotOffset = 3n - BigInt(slot) % 4n;
             const slotHash = await this.getUserContractStateTreeLeafHash(checkpointId, userId, contractId, slotIndex);
-            const slotValue = parseInt(slotHash?.substring(Number(slotOffset) * 16, Number(slotOffset) * 16 + 16), 16);
-            slotValues.push(slotValue);
+            const start = Number(slotOffset) * 16;
+            const word = BigInt("0x" + slotHash.slice(start, start + 16));
+            slotValues.push(word <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(word) : word);
         }
         return slotValues;
     }
