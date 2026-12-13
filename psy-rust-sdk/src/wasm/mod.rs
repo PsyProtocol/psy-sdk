@@ -1237,7 +1237,7 @@ impl WasmRpcServer {
             .prove_tx_trace(pk_hash, &trace)
             .await
             .map_err(|e| JsError::new(&format!("Error proving tx trace: {}", e)))?;
-        Ok(tx_hash.to_string())
+        Ok(tx_hash.to_string_le())
     }
 
     #[wasm_bindgen]
@@ -3505,7 +3505,7 @@ impl WasmRpcServer {
                 Reflect::set(
                     &result,
                     &JsValue::from_str("tx_hash"),
-                    &JsValue::from_str(&tx_hash.to_string()),
+                    &JsValue::from_str(&tx_hash.to_string_le()),
                 )
                 .map_err(|e| JsError::new(&format!("Error setting tx_hash: {:?}", e)))?;
             }
@@ -3596,7 +3596,7 @@ impl WasmRpcServer {
         Reflect::set(
             &result,
             &JsValue::from_str("tx_hash"),
-            &JsValue::from_str(&tx_hash.to_string()),
+            &JsValue::from_str(&tx_hash.to_string_le()),
         )
         .map_err(|e| JsError::new(&format!("Error setting tx_hash: {:?}", e)))?;
         Ok(result.into())
@@ -3676,7 +3676,7 @@ impl WasmRpcServer {
             .await
             .map_err(|e| JsError::new(&format!("Error submitting end-cap: {}", e)))?;
 
-        Ok(tx_hash.to_string())
+        Ok(tx_hash.to_string_le())
     }
 
     /// Prove a reward claim with the selected held ZK key and return `RewardClaimPreparation`.
