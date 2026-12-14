@@ -56,20 +56,22 @@ export function planWasmPathRemap(crateRoots: string[]): WasmPathRemapPlan {
     const sources: { actual: string; placeholder: string }[] = [];
     const seen = new Set<string>();
 
-    const pushRoot = (actual: string, placeholder: string) => {
+    const addSpelling = (actual: string, placeholder: string) => {
         if (!path.isAbsolute(actual) || actual.length <= MINIMUM_REMAPPABLE_ROOT_LENGTH || seen.has(actual)) {
             return;
         }
+        if (placeholder !== HOME_PLACEHOLDER && isInsideRoot(actual, homeRoot)) return;
         seen.add(actual);
         sources.push({ actual, placeholder });
-        // rustc may record the physical directory rather than the spelling passed by
-        // the build runner (e.g. macOS /tmp vs /private/tmp). Remap and scan both.
+    };
+
+    const pushRoot = (root: string, placeholder: string) => {
+        const actual = normalizeRoot(root);
+        addSpelling(actual, placeholder);
+        // Resolve even when the lexical path is covered by home: a symlink
+        // anywhere along that path can put rustc's source path outside it.
         try {
-            const physical = normalizeRoot(realpathSync.native(actual));
-            if (physical.length > MINIMUM_REMAPPABLE_ROOT_LENGTH && !seen.has(physical)) {
-                seen.add(physical);
-                sources.push({ actual: physical, placeholder });
-            }
+            addSpelling(normalizeRoot(realpathSync.native(actual)), placeholder);
         } catch (error) {
             const code = (error as NodeJS.ErrnoException).code;
             if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
@@ -77,24 +79,13 @@ export function planWasmPathRemap(crateRoots: string[]): WasmPathRemapPlan {
     };
 
     for (const crateRoot of crateRoots) {
-        const actual = normalizeRoot(crateRoot);
-        if (!isInsideRoot(actual, homeRoot)) {
-            pushRoot(actual, CRATE_PLACEHOLDER);
-        }
+        pushRoot(crateRoot, CRATE_PLACEHOLDER);
     }
     pushRoot(homeRoot, HOME_PLACEHOLDER);
 
-    // Registry dependency sources ($CARGO_HOME/registry/src/...) embed via
-    // panic locations inlined from dependencies. The default `$HOME/.cargo`
-    // is already covered by the home rule; a custom CARGO_HOME outside home
-    // is not, so remap it explicitly. Same reasoning for a custom RUSTUP_HOME
-    // whose toolchain sysroot files embed from std/core.
-    if (process.env.CARGO_HOME && !isInsideRoot(normalizeRoot(process.env.CARGO_HOME), homeRoot)) {
-        pushRoot(normalizeRoot(process.env.CARGO_HOME), "<cargo-home>");
-    }
-    if (process.env.RUSTUP_HOME && !isInsideRoot(normalizeRoot(process.env.RUSTUP_HOME), homeRoot)) {
-        pushRoot(normalizeRoot(process.env.RUSTUP_HOME), SYSROOT_PLACEHOLDER);
-    }
+    // Registry and sysroot paths can be external even at their default locations.
+    pushRoot(process.env.CARGO_HOME || path.join(homeRoot, ".cargo"), "<cargo-home>");
+    pushRoot(process.env.RUSTUP_HOME || path.join(homeRoot, ".rustup"), SYSROOT_PLACEHOLDER);
 
     // rustc applies the first matching `--remap-path-prefix` rule; ordering
     // longest-first guarantees nested roots land in their own placeholder.
