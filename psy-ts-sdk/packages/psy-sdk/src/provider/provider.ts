@@ -242,8 +242,17 @@ export abstract class Provider {
     /**
      * Select next provider based on strategy
      */
-    private selectProvider(): string {
+    private selectProvider(triedReadUrls?: Set<string>): string {
         const healthyProviders = this.getHealthyProviders();
+
+        if (triedReadUrls && this.multiProviderConfig.strategy === "failover") {
+            // A transient failure should only move this read to the next URL.
+            // Keep the shared health threshold for routing later requests.
+            const candidates = healthyProviders.length ? healthyProviders : this.urls;
+            const next = candidates.find(url => !triedReadUrls.has(url));
+            if (next !== undefined) return next;
+            triedReadUrls.clear();
+        }
 
         if (healthyProviders.length === 0) {
             // Fallback to all providers if none are healthy
@@ -439,6 +448,7 @@ export abstract class Provider {
         }
 
         let lastError: Error | null = null;
+        const triedReadUrls = new Set<string>();
 
         // Retry logic
         for (let attempt = 0; attempt < this.retryConfig.maxAttempts; attempt++) {
@@ -504,7 +514,8 @@ export abstract class Provider {
                 // write retry behavior and the existing attempt budget intact.
                 if (isReadOperation && this.urls.length > 1 && this.config.multiProvider &&
                     this.multiProviderConfig.strategy !== "parallel-first") {
-                    url = this.selectProvider();
+                    triedReadUrls.add(url);
+                    url = this.selectProvider(triedReadUrls);
                 }
             }
         }

@@ -119,6 +119,44 @@ describe.each(fixtures)("$name cache configuration boundaries", (fixture) => {
 });
 
 describe.each(fixtures)("$name same-call read failover", (fixture) => {
+    test("tries each healthy endpoint within the default attempt budget", async () => {
+        const third = "https://third.invalid";
+        const requests: string[] = [];
+        const sendRequest = async (request: ISimpleHTTPRequest) => {
+            requests.push(request.url);
+            if (request.url !== third) throw nativeFetchFailure({ code: "ECONNREFUSED" });
+            return success(fixture.result);
+        };
+        const { provider, read } = fixture.create([primary, secondary, third], {
+            multiProvider: {}, retry: { baseDelay: 0 },
+        }, { sendRequest });
+        try {
+            await expect(read()).resolves.toEqual(fixture.result);
+            expect(requests).toEqual([primary, secondary, third]);
+            expect(provider.getProviderHealth().every(endpoint => endpoint.isHealthy)).toBe(true);
+            await expect(read()).resolves.toEqual(fixture.result);
+            expect(requests.slice(3)).toEqual([primary, secondary, third]);
+        } finally {
+            provider.destroy();
+        }
+    });
+    test("retries the preferred endpoint after all healthy endpoints have failed once", async () => {
+        const requests: string[] = [];
+        const sendRequest = async (request: ISimpleHTTPRequest) => {
+            requests.push(request.url);
+            if (requests.length < 3) throw new Error("ECONNRESET");
+            return success(fixture.result);
+        };
+        const { provider, read } = fixture.create([primary, secondary], {
+            multiProvider: {}, retry: { baseDelay: 0 },
+        }, { sendRequest });
+        try {
+            await expect(read()).resolves.toEqual(fixture.result);
+            expect(requests).toEqual([primary, secondary, primary]);
+        } finally {
+            provider.destroy();
+        }
+    });
     test("reselects a healthy endpoint within the first retry budget", async () => {
         const requests: ISimpleHTTPRequest[] = [];
         const sendRequest = jest.fn(async (request: ISimpleHTTPRequest) => {
