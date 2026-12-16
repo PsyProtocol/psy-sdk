@@ -470,7 +470,7 @@ The [contract demos](psy-ts-sdk/packages/contract-sdk/demo) use the default netw
 
 ### Read user 0’s token balance without a signing key
 
-This example works with public RPC endpoints. Copy the [token ABI](psy-genesis/abi/PsyTokenContract.json) alongside the network configuration and save the code as `balance.mjs` in the same directory. Run `node balance.mjs` using Node.js 24.10. To inspect another account, change `userId`. For another token, use its deployed contract ID and matching ABI. The [genesis ABI manifest](psy-genesis/abi/abi_list.json) maps each precompiled contract to its ID and ABI file.
+This example works with public RPC endpoints. Copy the [token ABI](psy-genesis/abi/PsyTokenContract.json) alongside the network configuration and save the code as `balance.mjs` in the same directory. Run `node balance.mjs` using Node.js 24.10. To inspect another account, change `userId`. For another token, use its deployed contract ID and matching ABI.
 
 ```js
 import { Contract } from "@psy-protocol/contract-sdk";
@@ -794,6 +794,8 @@ pnpm --filter @psy-protocol/evm-wallet run build
 The root Makefile builds prover WASM from psy-rust-sdk and compiler WASM from the sibling psy-compiler checkout, then builds the main TypeScript package. Select the build stage for the target network and produce separate artifacts for mainnet. Local dependency paths in downstream projects should point to the package directory containing package.json and dist. Rebuild downstream applications and Workers after updating the SDK. See the [Makefile](Makefile) and [local dependency and WASM guide](psy-ts-sdk/LOCAL_DEVELOPMENT.md).
 
 The default build removes the WASM `name` section with `wasm-tools` and emits standalone `.wasm` and precompressed `.wasm.br` assets in `dist/local-web-{prover,compiler}/generated`. Preserve the module-relative URLs when deploying. For requests accepting Brotli, serve the matching sidecar at the **.wasm URL** with `Content-Type: application/wasm`, `Content-Encoding: br` and `Vary: Accept-Encoding`. Otherwise serve the original WASM. If the bundler fingerprints assets, configure compression for the resulting filenames.
+
+`pnpm --filter @psy-protocol/psy-sdk run build` in `psy-ts-sdk` checks Rust dependencies with Cargo on every build. Node.js and browsers share the web bindings. The build reuses unchanged bindings and Brotli output across `dist` cleans. Delete `psy-ts-sdk/packages/psy-sdk/.cache/psy-wasm` to regenerate both on the next build. This leaves Cargo’s own cache intact. For frequent Rust edits, see [incremental Rust builds](psy-ts-sdk/LOCAL_DEVELOPMENT.md#incremental-rust-builds).
 
 Use `PSY_WASM_DEBUG=1` to retain symbol names or `PSY_WASM_EMBED=1` to embed gzip-compressed Base64 in the respective module. `SKIP_WASM_PACK=1` reuses existing local artifacts and preserves their compiler provenance. The optional Rust `--profile wasm` enables fat LTO for benchmarks. The production build keeps the release profile.
 

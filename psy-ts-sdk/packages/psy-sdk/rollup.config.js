@@ -1,8 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { brotliCompressSync, constants } from 'node:zlib';
+import { compressWasm } from './scripts/brotli-cache.mjs';
 import resolve from '@rollup/plugin-node-resolve';
 import commonjs from '@rollup/plugin-commonjs';
 import typescript from '@rollup/plugin-typescript';
+
+const wasmBrotliQuality = process.env.PSY_WASM_BROTLI_FAST === '1' ? 4 : undefined;
 
 const input = {
     index: 'src/index.ts',
@@ -46,23 +48,19 @@ export default {
     plugins: [
         {
             name: 'psy-package-assets',
-            buildStart() {
+            async buildStart() {
                 // Runtime files use .mjs/.cjs. Resolve shared .d.ts files as CommonJS
                 // so NodeNext supports extensionless declarations and CJS consumers.
                 this.emitFile({ type: 'asset', fileName: 'package.json', source: '{"type":"commonjs"}\n' });
-                for (const kind of ['prover', 'compiler']) {
+                await Promise.all(['prover', 'compiler'].map(async kind => {
                     const dir = `local-web-${kind}/generated`;
                     const fileName = `${dir}/psy_${kind}_bg.wasm`;
-                    if (!existsSync(`src/${fileName}`)) continue;
+                    if (!existsSync(`src/${fileName}`)) return;
                     const source = readFileSync(`src/${fileName}`);
                     this.emitFile({ type: 'asset', fileName, source });
-                    const previous = `dist/${fileName}`;
-                    const reuse = existsSync(previous + '.br') && existsSync(previous) && readFileSync(previous).equals(source);
-                    const compressed = reuse ? readFileSync(previous + '.br') : brotliCompressSync(source, {
-                        params: { [constants.BROTLI_PARAM_QUALITY]: 11 }
-                    });
+                    const compressed = await compressWasm('.cache/psy-wasm', kind, source, wasmBrotliQuality);
                     this.emitFile({ type: 'asset', fileName: fileName + '.br', source: compressed });
-                }
+                }));
             }
         },
         resolve({
