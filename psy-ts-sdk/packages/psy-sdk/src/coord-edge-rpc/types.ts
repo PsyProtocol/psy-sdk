@@ -98,7 +98,7 @@ export interface ICoordinatorEdgeRpcProvider {
     getCheckpointLeafDataF(checkpointId: Felt): Promise<PsyCheckpointLeaf>;
     getContractCodeDefinition(contractId: Felt): Promise<ContractCodeDefinition>;
     getContractCodeDefinitionF(contractId: Felt): Promise<ContractCodeDefinition>;
-    getLatestBlockState(): Promise<PsyBlockState>;
+    getLatestBlockState(signal?: AbortSignal): Promise<PsyBlockState>;
     getBlockState(checkpointId: Felt): Promise<PsyBlockState>;
     getBlockStateF(checkpointId: Felt): Promise<PsyBlockState>;
     getUserRegistrationTreeRoot(checkpointId: Felt): Promise<QHashOut>;

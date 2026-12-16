@@ -1,3 +1,4 @@
+import { PsyError } from "../core/errors";
 type NetworkId = "mainnet" | "testnet" | "regtest";
 
 const PSY_NETWORK_MAGIC_MAINNET = 0x1337cf514544c069n;
@@ -22,7 +23,7 @@ function getPsyNetworkMagicForNetworkId(networkId: NetworkId) {
     } else if (networkId === "regtest") {
         return PSY_NETWORK_MAGIC_REGTEST;
     } else {
-        throw new Error("Invalid networkId: '" + networkId + "'");
+        throw new PsyError("INVALID_ARGUMENT", "Invalid networkId: '" + networkId + "'");
     }
 }
 

@@ -54,9 +54,6 @@ export enum RealmEdgeRPCCommand {
 
 // Interface for the Realm Edge RPC client
 export interface IRealmEdgeRpcProvider {
-    // Set UserId
-    setUserId(userId: Felt): void;
-    getRpcProviderByUserId(userId: Felt): IRealmEdgeRpcProvider;
 
     // Check user ID
     checkUserIdInRealm(userId: Felt): Promise<boolean>;
@@ -69,7 +66,7 @@ export interface IRealmEdgeRpcProvider {
     getCheckpointLeafDataF(checkpointId: Felt): Promise<PsyCheckpointLeaf>;
 
     // Get block state
-    getLatestBlockState(): Promise<PsyBlockState>;
+    getLatestBlockState(signal?: AbortSignal): Promise<PsyBlockState>;
     getBlockState(checkpointId: Felt): Promise<PsyBlockState>;
     getBlockStateF(checkpointId: Felt): Promise<PsyBlockState>;
 
@@ -93,7 +90,7 @@ export interface IRealmEdgeRpcProvider {
     getCheckpointGlobalStateRoots(checkpointId: Felt): Promise<PsyCheckpointGlobalStateRoots>;
 
     // Get user leaf data
-    getUserLeafData(checkpointId: Felt, userId: Felt): Promise<PsyUserLeaf>;
+    getUserLeafData(checkpointId: Felt, userId: Felt, signal?: AbortSignal): Promise<PsyUserLeaf>;
     getUserLeafDataF(checkpointId: Felt, userId: Felt): Promise<PsyUserLeaf>;
 
     // Get user contract state tree root
@@ -165,7 +162,7 @@ export interface IRealmEdgeRpcProvider {
     getUserTreeRootF(checkpointId: Felt): Promise<QHashOut>;
 
     // Get user tree leaf hash
-    getUserTreeLeafHash(checkpointId: Felt, userId: Felt): Promise<QHashOut>;
+    getUserTreeLeafHash(checkpointId: Felt, userId: Felt, signal?: AbortSignal): Promise<QHashOut>;
     getUserTreeLeafHashF(checkpointId: Felt, userId: Felt): Promise<QHashOut>;
 
     // Get user bottom tree merkle proof

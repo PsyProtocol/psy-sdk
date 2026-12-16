@@ -1,6 +1,6 @@
 # Psy SDK User Guide
 
-Start with [your first read](#your-first-read). All you need is the Coordinator RPC URL for your network. Once you can read a checkpoint, choose the Realm, contract, or wallet APIs your application needs. This guide covers version 2.1.0 of the TypeScript SDK and contract package, with source build instructions and Rust entry points at the end.
+Start with [your first read](#your-first-read). All you need is the Coordinator RPC URL for your network. Once you can read a checkpoint, choose the Realm, contract, or wallet APIs your application needs. Installation examples use version 2.1.0. The signer and contract method examples marked as workspace APIs use the current source tree. Source build instructions and Rust entry points are at the end.
 
 | Task | Start here |
 | --- | --- |
@@ -12,6 +12,72 @@ Start with [your first read](#your-first-read). All you need is the Coordinator 
 | Receive a private transfer, deposit, or withdraw | [Private transfers and batch claims](#private-transfers-and-batch-claims) · [Cross-chain bridge](#cross-chain-bridge) |
 | Claim worker rewards on L1 | [Worker reward claims](#worker-reward-claims) |
 | Build a modified SDK or diagnose a problem | [Source builds and Rust](#source-builds-and-rust) · [Troubleshooting](#troubleshooting) |
+
+## Choose a package entry point (workspace APIs)
+
+Use the [source build instructions](#source-builds-and-rust) for these subpaths. Build both SDK packages from the same checkout.
+
+| Import | Use it for |
+| --- | --- |
+| `@psy-protocol/psy-sdk/rpc` | Read chain state with `JsonRpcProvider`, select a Realm, or implement a contract runner without loading prover or compiler binaries |
+| `@psy-protocol/psy-sdk/wallet` | Create a public-key wallet or import a signing key |
+| `@psy-protocol/psy-sdk/prover` | Use `PsyWasmWebProverProvider` directly |
+| `@psy-protocol/psy-sdk/compiler` | Compile or interpret Psy source |
+| `@psy-protocol/psy-sdk` | Use the general SDK plus asynchronous `loadProver()` and `loadCompiler()` |
+
+### Breaking changes in the workspace version
+
+The root entry no longer re-exports synchronous WASM functions and classes. Migrate root imports of `compileSource`, `PsyWasmWebProverProvider` and raw wasm-bindgen exports to the loaders below. Each initializes only its own module. Calls share an in-flight initialization and can retry after failure.
+
+```js
+import { loadCompiler, loadProver } from "@psy-protocol/psy-sdk";
+
+export async function compile(source) {
+  const { compileSource } = await loadCompiler();
+  return compileSource(source);
+}
+
+export async function openLocalProver(network) {
+  const { PsyWasmWebProverProvider } = await loadProver();
+  const prover = new PsyWasmWebProverProvider(network);
+  await prover.ready();
+  return prover;
+}
+```
+
+Direct imports from `/compiler` and `/prover` still work. In browsers await `preloadCompiler()` or `preloadProver()` before using synchronous exports. Run long proving jobs in a Worker. Each local prover owns its server and queue. Multiple instances share the loaded WASM module. Use a build whose circuit constants match the network. Replace static `ensureWasmServer` and `runWasmServerCall` calls with `await prover.ready()` and `prover.runWasmServerCall(callback)` on the same instance. `await prover.destroy()` drains queued calls and frees its server. When using `PsyProvider`, await `provider.destroy()` to release the local prover it created. Callers retain ownership of injected provers.
+
+If you need the raw bytes, request them explicitly. Importing either binary entry in a browser leaves `wasmBinary` undefined in the default build. `loadWasmBinary()` reads the file separately and can use the HTTP cache. The streaming path keeps no extra copy. The synchronous `wasmBinary` value remains available for embedded builds and local files in Node versions with `process.getBuiltinModule`.
+
+```js
+const { loadWasmBinary } = await import("@psy-protocol/psy-sdk/local-web-prover/wasm-binary");
+const bytes = await loadWasmBinary();
+```
+
+Use `@psy-protocol/psy-sdk/local-web-compiler/wasm-binary` for compiler bytes. The loaders and `loadWasmBinary` accept a URL if assets are hosted separately. Pass the same URL to both when using a custom host.
+
+The lightweight `/rpc` entry exports `JsonRpcProvider` for reads, events and receipt tracking. Migrate imports of `PsyProvider` from `/rpc` to `JsonRpcProvider`. For account management, proving or submission, import `PsyProvider` from the package root or `/wallet`. It extends `JsonRpcProvider` and has its own wallet session. Await `provider.destroy()` to release local resources. A caller supplying a prover retains ownership of it.
+
+`setUserId()` was removed. Select the Realm explicitly with `getRealmForUser(userId)` before querying that Realm, including tree proofs. The selected client determines which Realm receives the request. Missing Realms throw.
+
+```js
+import { JsonRpcProvider } from "@psy-protocol/psy-sdk/rpc";
+
+export async function readUser(network, userId) {
+  const provider = new JsonRpcProvider(network, {
+    multiProvider: { strategy: "failover" },
+    retry: { maxAttempts: 3 },
+  });
+  try {
+    const checkpointId = await provider.getLatestCheckpointId();
+    return await provider.getRealmForUser(userId).getUserLeafData(checkpointId, userId);
+  } finally {
+    provider.destroy();
+  }
+}
+```
+
+The selector throws if the Realm is missing. Pass large IDs as bigint.
 
 ## Your first read
 
@@ -42,6 +108,65 @@ node checkpoint.mjs http://127.0.0.1:1337
 ```
 
 The first line prints the latest checkpoint ID. The remaining output shows the state at that checkpoint. Reuse the ID for related reads so that all values on a page come from the same snapshot. Fetch a new ID when you refresh the page.
+
+### Multiple RPC endpoints
+
+For several URLs serving the same Coordinator or Realm, pass both the URL array and `multiProvider` to `CoordinatorEdgeRpcProvider` or `RealmEdgeRpcProvider`. A URL array alone uses its first entry. For example, with the Coordinator import above:
+
+```js
+const rpc = new CoordinatorEdgeRpcProvider([primaryUrl, backupUrl], {
+  multiProvider: { strategy: "failover", maxConsecutiveFailures: 2 },
+});
+try {
+  console.log(await rpc.getLatestCheckpointId());
+  console.log(rpc.getProviderHealth());
+} finally {
+  rpc.destroy();
+}
+```
+
+`failover` selects the first healthy URL for each new request. Read retries rotate across available URLs. Writes use a single endpoint and are never retried automatically. `round-robin` rotates healthy URLs and `fastest` uses probe latency. Reserve `parallel-first` for reads because it sends the request to multiple endpoints. Call `destroy()` when finished to stop health checks.
+
+`MultiCoordinatorRpcProvider` and `RealmRouter` route by configured ID. They do not automatically enable balancing across the URLs within each ID.
+
+### Checkpoints, contract events and errors
+
+`PsyProvider` shares one checkpoint poll across listeners. It emits the first tip and each observed change as a bigint. Use `once` for one observation. Removing the last checkpoint listener stops the poll. Set `pollingInterval` in the provider options to change the 1000 ms default.
+
+```ts
+const log = (tip: bigint) => console.log(tip);
+provider.on("error", console.error).on("checkpoint", log);
+// Later, when the view closes
+provider.off("checkpoint", log);
+```
+
+Psy Services supplies contract events and transaction records through the network's first `api_services_url`. The indexer may trail the Coordinator. Ranges include both endpoints. Each poll checks new checkpoints first and revisits one historical range of up to 1,000 checkpoints. Events may arrive out of checkpoint order. The stream retains delivered IDs until it closes, and yields each ID once. Use an AbortSignal to stop a pending read. A failed stream throws to the consumer. To recover late arrivals after restarting, resume from the original starting checkpoint and deduplicate using persisted event IDs.
+
+```ts
+const history = await token.queryFilter({ userId }, firstCheckpoint, lastCheckpoint);
+for await (const event of token.watchEvents({ userId }, BigInt(startCheckpoint), signal)) {
+  console.log(event.id, event.method_id, event.data);
+}
+```
+
+Both dynamic and generated contracts pin the contract ID. At provider level, include `contractId` in the filter. Optional fields are `methodId`, `realmId`, `userId`, `topic1`, `topic2` and `topic3`. Call `await provider.destroy()` to close subscriptions and release resources.
+
+Use `isError(error, "TIMEOUT")` from `@psy-protocol/psy-sdk/rpc` to check a `PsyError` across ESM and CommonJS. Transport failures use `NETWORK_ERROR`, server-reported RPC errors use `RPC_ERROR`, malformed responses and mismatched response IDs use `BAD_DATA`, and proving failures use `PROVER_ERROR`. Check inclusion before resubmitting after an ambiguous write. `getTransaction(contentHash)` reads the indexed transaction record. `waitForTransaction(userId, endUserLeafHash, fromCheckpoint)` checks the Realm leaf. These hashes have different meanings.
+
+With `api_services_url` configured, `tx.wait()` polls the Realm and Psy Services concurrently. Either the Realm leaf match or an included `UserEndcap` for the transaction hash, owner and checkpoint range confirms the transaction. The SDK converts the trace hash to the indexer's byte order. With an explorer content hash, use `await provider.indexerProvider?.getTransaction(contentHash)` to read the indexed record directly. The optional `indexerProvider` is available on both `JsonRpcProvider` and `PsyProvider`.
+
+A same-checkpoint validator fee credit can change the final Realm leaf. If the transaction itself left the balance unchanged, `tx.wait()` can verify the submitted hash using the preceding checkpoint balance. The receipt then includes the final Realm leaf as `observedLeafHash`. Use `tx.wait({ allowBalanceCredit: false })` to require an exact leaf match.
+
+### Migration to the unified provider
+
+| Removed TypeScript API | Replacement |
+| --- | --- |
+| `RpcProvider`, `BaseProvider` | `new JsonRpcProvider(network)` from `/rpc` or a specific RPC client |
+| `MultiRealmRpcProvider`, flat Realm calls | `new RealmRouter(configs, usersPerRealm).getRealmForUser(userId)` |
+| `PsyUserWalletProvider`, `createMemoryWalletProvider`, `getWalletProvider()` | `PsyProvider`, `Wallet.fromPrivateKey` and `provider.listAccounts()` |
+| `PsyMemoryTransactionSignerProvider`, `signerProvider` | `MemoryAccountStore` and `(await provider.getWalletServices()).accounts` |
+| `Signer` from contract-sdk, `attach(signer)` | Import `Signer` from psy-sdk and use `connect(signer)` |
+| Four-argument generated constructor | Regenerate and use `new PsyTokenContract(target, runner, { checkpointId, userId })` |
 
 ### Numbers and identifiers
 
@@ -74,17 +199,17 @@ Save the example as `token.mjs` and copy `psy-genesis/config.json` next to it. T
 
 ```js
 import { readFile } from "node:fs/promises";
-import { MultiCoordinatorRpcProvider, MultiRealmRpcProvider, PsyJSON } from "@psy-protocol/psy-sdk";
+import { MultiCoordinatorRpcProvider, RealmRouter, PsyJSON } from "@psy-protocol/psy-sdk";
 
 export async function readAccount(network, pkHash, contractId, slots) {
   const coord = new MultiCoordinatorRpcProvider(network.coordinator_configs);
-  const realms = new MultiRealmRpcProvider(network.realm_configs, network.users_per_realm);
+  const realms = new RealmRouter(network.realm_configs, network.users_per_realm);
   const userId = await coord.getUserId(pkHash);
   const realmId = realms.getRealmId(userId);
   if (!network.realm_configs.some(r => r.id === realmId)) {
     throw new Error(`Network configuration is missing realm ${realmId}`);
   }
-  const realm = realms.getRpcProviderByUserId(userId);
+  const realm = realms.getRealmForUser(userId);
   const cp = await coord.getLatestCheckpointId();
   const [user, values] = await Promise.all([
     realm.getUserLeafData(cp, userId),
@@ -116,7 +241,7 @@ node ./token.mjs localhost 'your-account-pkHash' 'your-token-contract-id' 0
 
 The script prints `checkpoint`, `userId`, the user leaf (`user`), and the slot values (`values`). If you request only slot 0, `values[0]` is its value for that user, contract, and checkpoint.
 
-- The Realm ID is `Math.floor(userId / users_per_realm)`. The current router can fall back to the first configured node when the target Realm is missing, so the example checks the ID first.
+- The Realm ID is `Math.floor(userId / users_per_realm)`. The workspace router rejects missing Realm IDs. The explicit check also protects callers on older releases.
 - `user.balance` and `user.nonce` belong to the user leaf. To read a token balance, look up the balance slot in the token ABI and read it for the account at the selected height.
 - `slots` is an array of slot numbers. Check argument order: the wallet provider takes `getContractState(checkpointId, contractId, userId, slots)`, while the Realm takes `getSlotValues(checkpointId, userId, contractId, slots)`.
 - Use the Realm’s `getUserContractStateTreeMerkleProof` to fetch a state proof. Record the checkpoint, user ID, contract ID, slot, and corresponding root so you can associate the proof with the state it represents.
@@ -164,31 +289,78 @@ The React entry point in this version exports a marker constant. React applicati
 
 ## In-memory wallet
 
-Applications that manage Psy keys can use `createMemoryWalletProvider(networkConfig)`. The factory currently sets its internal network ID to `regtest`. The example assumes a local chain with the matching network magic. For another deployment, check the network ID, configuration, and prover build stage before assembling a `PsyUserWalletProvider`.
+RPC queries, `Wallet.fromPublicKey(pkHash, provider)` and `provider.getSigner(pkHash)` need no WASM. A public key alone cannot authorize a transaction. Built-in key import derives the identity locally. The first operation that needs an active signing session checks the account with the Coordinator. `PsyProvider` shares RPC clients and initializes account services on first use. The default network ID follows the configured magic. You can also specify `networkId` and inject an `IPsyUserProverProvider` with the provider options.
 
-Save this helper as `account.mjs` in your application directory. It accepts the deployment configuration and the private key of an existing ZKSign account.
+Multi-provider strategies include `failover`, `round-robin`, `fastest`, `parallel-first` and `quorum`. Read retries rotate endpoints. Parallel-first reads accept the first success. Quorum reads require matching results from a majority of the configured weight by default. Set `multiProvider.weights` by URL and `multiProvider.quorum` for a fixed threshold. The threshold applies to each endpoint pool independently, including each Realm. For agreement on chain state, query a fixed checkpoint since nodes can disagree on the latest height.
+
+Parallel strategies cancel outstanding requests once a result is accepted. Set `stallTimeout` in milliseconds to stagger starts in URL order. Writes use one endpoint and one attempt. Check transaction status before manually retrying. Call `provider.destroy()` to release health checks.
+
+For application error handling, import `isError` from `@psy-protocol/psy-sdk/rpc`. For example, `isError(error, "USER_NOT_REGISTERED")` checks an empty Coordinator lookup. `SIGNER_NOT_FOUND` means the key is missing locally. `REALM_NOT_FOUND` means the configured routes do not cover that user. A timeout or an unknown submission result requires checking account state before another submission.
+
+### Use a single account (workspace APIs)
 
 ```js
-import { createMemoryWalletProvider, SignType } from "@psy-protocol/psy-sdk";
+import { PsyProvider, SignType, Wallet } from "@psy-protocol/psy-sdk";
 
-export async function loadLocalAccount(network, privateKeyHex) {
-  const provider = await createMemoryWalletProvider(network);
-  const keys = provider.signerProvider;
-  if (!keys.importPrivateKey) throw new Error("This signer provider cannot import keys");
-  const signer = await keys.importPrivateKey(privateKeyHex, SignType.ZKSign);
-  const pkHash = await signer.getPublicKeyHex();
-  const wallets = await provider.getUserWallets();
-  for (const wallet of wallets) {
-    if (await wallet.signer.getPublicKeyHex() === pkHash) return { provider, wallet, pkHash };
-  }
-  throw new Error("Imported signer missing from wallet list");
+export async function loadWallet(network, privateKeyHex, version) {
+  const provider = new PsyProvider(network);
+  const wallet = await Wallet.fromPrivateKey(privateKeyHex, provider, SignType.ZKSign, version);
+  const userId = await wallet.getUserId();
+  const balance = await wallet.getBalance();
+  return { wallet, userId, balance };
 }
 ```
 
-- **Existing account.** Import the key with its original signing type and circuit version or fingerprint. This example uses ZKSign. Importing adds the signer to the in-memory list. Calling `addUser` or `registerUser` alone forwards the request to the prover. Restore the signer through your application’s key management flow after a page reload.
-- **New account.** After the user confirms registration, call `provider.signerProvider.registerUser(privateKeyHex, signType, fingerprint)` and import the same identity. Check `getUserId(pkHash)` on the Coordinator before fetching the wallet list again. Investigate RPC connectivity if the lookup fails before deciding whether to register.
-- **Balance.** Call `await wallet.getUserInfo()` or `await wallet.getBalance()`. A refresh error sets `wallet.status = false` and returns zero values. Check the status before displaying the balance. For a specific checkpoint, read directly from the Realm.
-- **Transactions.** Submit with `await wallet.execContractCall(pkHash, calls)`. Use `execContractCallWithTrace` when you need execution metadata. Keep private keys in the trusted local signing environment and out of source code, logs, and telemetry.
+To defer import, use `const detached = await Wallet.fromPrivateKey(privateKeyHex)`, then `const wallet = await detached.connect(provider)`. The detached object holds the key in memory. Use `await detached.getPublicKey()` for offline derivation with a built-in signature circuit. This loads the prover WASM module without opening an RPC session or building proving circuits. Connecting to the default local provider also defers session setup until an operation needs the account. A successful import does not confirm on-chain registration. Only connect it to a trusted provider.
+
+Key import is asynchronous and does not register an account on-chain. Use the original signing type and version. `Wallet.getBalance(checkpointId?)` reads token 0 at the requested checkpoint and propagates RPC errors. Pass the wallet to `contract.connect(wallet)` to bind calls to this account. For an existing external wallet, implement `IContractRunner` with a storage `provider` and the supported `call` or `sendTransaction` methods. The runner supplies the wallet identity. A view-only runner cannot send transactions through the contract.
+
+`provider.getSigner(pkHash)` returns a `Wallet` bound to that public key. `wallet.connect(nextProvider)` returns a new wallet. For a different provider, register or import the key with that provider first. Reconnecting never copies private keys or reuses the old submission transport.
+
+Use `wallet.sendTransaction(callOrCalls)`, `execContractCallWithTrace`, `generateTxTrace`, `generateBatchClaimTxTrace`, `proveTxTraceStep`, and `proveTxTraceConcurrent` without repeating the public key. The concurrent flow includes submission. `Wallet.fromSigner(account, provider)` binds the identity of an account already imported in that provider. Stored accounts expose credentials and metadata. Move execution and proof calls from `IPsyTransactionSigner` to the connected `Wallet` and omit the repeated public key.
+
+For an injected wallet, construct `new ExternalSigner(pkHash, provider, { call, sendTransaction })`. Handlers receive the call and public key. Supply `simulateTransaction` for simulation. A submission handler must return a `TransactionResponse` including its own `wait` implementation. Missing handlers reject without submitting a transaction. Signing stays with the external wallet.
+
+`new RemoteProver(url)` delegates CFC and external proof jobs. To delegate more stages to a trusted JSON-RPC job service, enable each supported method explicitly.
+
+```js
+import { PsyProvider, RemoteProver } from "@psy-protocol/psy-sdk";
+
+export function withRemoteJobs(network, url) {
+  const remoteProver = new RemoteProver(url, undefined, { schedule: true, upsStart: true });
+  return new PsyProvider(network, { remoteProver });
+}
+```
+
+| Job | Required service method |
+|---|---|
+| CFC | `prove_cfc_job_with_schedule_step_json(publicKey, traceJson, scheduleJson, stepIndex)` |
+| External proof | `prove_external_proof_job_json(traceJson, stepIndex)` |
+| Optional schedule | `prepare_trace_proof_schedule_json(traceJson)` |
+| Optional UPS start | `prove_ups_start_job_json(publicKey, traceJson)` |
+
+The service returns JSON strings matching the Rust schedule or tagged `TraceProofJobOutput`. The client validates the result structure and preserves the original string for aggregation. Traces may contain private inputs. Account signing, aggregation and submission remain local. Keep the network’s native `prove_proxy_url` configured separately. An unreachable native proxy causes session initialization to fail.
+
+### Load an existing account
+
+Save this helper as `account.mjs`. Import the key with its original signing type and circuit version or fingerprint. This example uses the default ZKSign circuit.
+
+```js
+import { PsyProvider, Wallet } from "@psy-protocol/psy-sdk";
+
+export async function loadLocalAccount(network, privateKeyHex) {
+  const provider = new PsyProvider(network);
+  try {
+    const wallet = await Wallet.fromPrivateKey(privateKeyHex, provider);
+    return { provider, wallet, pkHash: wallet.publicKey };
+  } catch (error) {
+    provider.destroy();
+    throw error;
+  }
+}
+```
+
+Use `await provider.listAccounts()` to list locally imported wallets. It returns an empty array before import and skips registration checks. Use `await wallet.getUserId()` to check registration, `wallet.getUserInfo(checkpointId)` for the account snapshot, or `wallet.getBalance(checkpointId)` for the balance. Omit the checkpoint to query the latest state. Restore keys through your application's key management flow after a reload. Call `provider.destroy()` when finished.
 
 ### Register a new account and wait for its ID
 
@@ -199,7 +371,8 @@ import { SignType } from "@psy-protocol/psy-sdk";
 
 // Call once, after the owner approves registration.
 export async function register(provider, privateKeyHex) {
-  return provider.signerProvider.registerUser(privateKeyHex, SignType.ZKSign);
+  const { prover } = await provider.getWalletServices();
+  return prover.registerUser(privateKeyHex, SignType.ZKSign);
 }
 
 // This helper only reads state. It can also resume a previous registration.
@@ -208,7 +381,7 @@ export async function waitForUserId(provider, pkHash, timeoutMs = 60_000) {
   let lastError;
   do {
     try {
-      return await provider.coordinatorEdgeRpcProvider.getUserId(pkHash);
+      return await provider.getUserId(pkHash);
     } catch (error) {
       lastError = error;
     }
@@ -230,8 +403,7 @@ Save the two functions below in `payments.mjs` alongside `account.mjs`. Both ope
 export async function transfer(senderWallet, tokenId, recipientUserId, amount) {
   const units = BigInt(amount);
   if (units <= 0n) throw new Error("Amount must be positive");
-  const pkHash = await senderWallet.signer.getPublicKeyHex();
-  return senderWallet.execContractCall(pkHash, {
+  return senderWallet.sendTransaction({
     contract_id: BigInt(tokenId),
     method_name: "transfer",
     inputs: [BigInt(recipientUserId), units],
@@ -239,8 +411,7 @@ export async function transfer(senderWallet, tokenId, recipientUserId, amount) {
 }
 
 export async function claim(recipientWallet, tokenId, senderUserId) {
-  const pkHash = await recipientWallet.signer.getPublicKeyHex();
-  return recipientWallet.execContractCall(pkHash, {
+  return recipientWallet.sendTransaction({
     contract_id: BigInt(tokenId),
     method_name: "claim",
     inputs: [BigInt(senderUserId)],
@@ -248,7 +419,7 @@ export async function claim(recipientWallet, tokenId, senderUserId) {
 }
 ```
 
-The sender checks the token contract ID, recipient’s Psy user ID, and amount in the token’s smallest unit, then calls `transfer`. After inclusion, the recipient calls `claim` on the same token contract with the original sender’s Psy user ID. Each function returns its own submission hash. If submission times out, check the original transaction and account state before retrying. See the [token ABI](psy-genesis/abi/PsyTokenContract.json).
+The sender checks the token contract ID, recipient’s Psy user ID, and amount in the token’s smallest unit, then calls `transfer`. After inclusion, the recipient calls `claim` on the same token contract with the original sender’s Psy user ID. Each function returns a transaction response. Read the submission hash from `tx.hash`. If submission times out, check the original transaction and account state before retrying. See the [token ABI](psy-genesis/abi/PsyTokenContract.json).
 
 ### Run a transfer and claim on localhost
 
@@ -267,13 +438,13 @@ if (!["transfer", "claim"].includes(action) || !/^\d+$/.test(otherUserId ?? "") 
 const key = process.env.PSY_PRIVATE_KEY;
 if (!key) throw new Error("Set PSY_PRIVATE_KEY for the account signing this operation");
 const { wallet } = await loadLocalAccount(config.networks.localhost, key);
-if (!wallet.status) throw new Error("Check the account registration and localhost RPC connection");
+await wallet.getUserId();
 
 const tokenId = 0n; // PsyTokenContract in the repository genesis
-const txHash = action === "transfer"
+const tx = action === "transfer"
   ? await transfer(wallet, tokenId, otherUserId, amount)
   : await claim(wallet, tokenId, otherUserId);
-console.log(action, "submitted:", txHash);
+console.log(action, "submitted", tx.hash, tx.userId, tx.fromCheckpoint);
 ```
 
 For example, suppose user 7 wants to send 100 base units to user 12. Replace these illustrative IDs with the IDs of your accounts. Each command submits a transaction.
@@ -295,13 +466,15 @@ Install the ABI runtime and obtain the deployed contract ID, its ABI, the user I
 pnpm add @psy-protocol/contract-sdk@2.1.0
 ```
 
+The [contract demos](psy-ts-sdk/packages/contract-sdk/demo) use the default network in `psy-genesis/config.json`. Build psy-sdk, run `pnpm generate` in contract-sdk, then run `pnpm example:basic` or `pnpm example:dynamic` in its demo directory. Both read the balance of `PSY_USER_ID` (default 0) when `PSY_MINT_AMOUNT` is unset. Setting a positive `PSY_MINT_AMOUNT` and `PSY_PRIVATE_KEY` submits one mint from an existing ZKSign account on that network. Check the network and amount before running either command.
+
 ### Read user 0’s token balance without a signing key
 
-This example works with public RPC endpoints. Copy the [token ABI](psy-genesis/abi/PsyTokenContract.json) alongside the network configuration and save the code as `balance.mjs` in the same directory. Run `node balance.mjs` using Node.js 24.10. To inspect another account, change `userId`. For another token, use its deployed contract ID and matching ABI. The `precompiles` list in [circuits.json](psy-genesis/circuits.json) maps each precompiled contract to its `contract_id` and `abi_file` under `psy-genesis/abi/<ContractName>.json`.
+This example works with public RPC endpoints. Copy the [token ABI](psy-genesis/abi/PsyTokenContract.json) alongside the network configuration and save the code as `balance.mjs` in the same directory. Run `node balance.mjs` using Node.js 24.10. To inspect another account, change `userId`. For another token, use its deployed contract ID and matching ABI. The [genesis ABI manifest](psy-genesis/abi/abi_list.json) maps each precompiled contract to its ID and ABI file.
 
 ```js
 import { Contract } from "@psy-protocol/contract-sdk";
-import { MultiCoordinatorRpcProvider, MultiRealmRpcProvider } from "@psy-protocol/psy-sdk";
+import { MultiCoordinatorRpcProvider, RealmRouter } from "@psy-protocol/psy-sdk";
 import config from "./config.json" with { type: "json" };
 import abi from "./PsyTokenContract.json" with { type: "json" };
 
@@ -309,8 +482,8 @@ const network = config.networks.localhost;
 const userId = 0n;
 const tokenId = 0n;
 const coordinator = new MultiCoordinatorRpcProvider(network.coordinator_configs);
-const realms = new MultiRealmRpcProvider(network.realm_configs, network.users_per_realm);
-const realm = realms.getRpcProviderByUserId(userId);
+const realms = new RealmRouter(network.realm_configs, network.users_per_realm);
+const realm = realms.getRealmForUser(userId);
 const checkpointId = await coordinator.getLatestCheckpointId();
 const reader = {
   getContractState: (cp, contract, user, slots) => realm.getSlotValues(cp, user, contract, slots),
@@ -321,24 +494,109 @@ console.log("checkpoint =", checkpointId, "balance (base units) =", String(await
 
 Here the two zeroes select different things: `userId` selects whose storage to read, and `tokenId` selects PsyTokenContract. The runtime uses the ABI to resolve `balance` to slot 0. A value of zero is a valid balance. If the RPC call fails, propagate the error so the UI can distinguish a failed read from an empty balance. To repeat the read at a historical checkpoint, supply that checkpoint explicitly when constructing the contract.
 
-### Bind a signer for contract methods
+### Connect a signer and prepare a transfer (workspace APIs)
+
+Build `psy-sdk` first, then `contract-sdk`, from the same checkout using the [source build instructions](#source-builds-and-rust). Regenerate existing bindings to use the new method helpers. The version number alone does not establish whether an installed package includes these changes.
+
+For storage alone, import `ContractStateProvider` from `@psy-protocol/psy-sdk` and replace the custom reader above with `new ContractStateProvider(coordinator, realms)`. It resolves the Realm for each user and needs no wallet or prover.
+
+With a connected wallet, use `new Contract(tokenId, abi, wallet)` or a generated `new PsyTokenContract(tokenId, wallet)`. The first storage read resolves the user and latest checkpoint once for the snapshot. No lookup is needed to populate a transaction. Explicit `{ userId, checkpointId }` options pin a storage owner and height. A reader without a signer needs an explicit user ID.
+
+Use the provider and public key hash from the [in-memory wallet](#in-memory-wallet). The provider must already know the signing key. `userId` selects whose storage to read. `pkHash` selects the wallet identity for method calls.
 
 ```ts
-import { Contract, Signer, type AbiInput, type IContractProvider } from "@psy-protocol/contract-sdk";
+import type { PsyProvider } from "@psy-protocol/psy-sdk";
+import { Contract, type AbiInput } from "@psy-protocol/contract-sdk";
 
-export function openToken(
-  abi: AbiInput, provider: IContractProvider, pkHash: string,
+export async function previewTransfer(
+  provider: PsyProvider, pkHash: string, abi: AbiInput,
   tokenId: bigint, userId: bigint, checkpointId: bigint,
+  recipientId: bigint, amount: bigint,
 ) {
-  const signer = Signer.fromPublicKey(pkHash, provider);
-  return new Contract(tokenId, abi, signer, { userId, checkpointId });
+  const token = new Contract(tokenId, abi, provider, { userId, checkpointId });
+  const signer = provider.getSigner(pkHash);
+  const connected = token.connect(signer);
+  const transfer = connected.getFunction("transfer");
+  const call = await transfer.populateTransaction(recipientId, amount);
+  return { call, submit: () => signer.sendTransaction(call) };
 }
 ```
 
-- **Read storage.** Implement `IContractStateReader.getContractState` and pass the reader as the third constructor argument to read ABI-defined state. For historical reads, retain the user ID and checkpoint. `withCheckpoint(cp)` creates another snapshot, while `updateCheckpoint(cp)` updates the existing instance.
-- **Call a method.** Bind a Signer. `Signer.fromPublicKey` references an existing identity and the provider resolves its signer. For example, `await token.callMethod("transfer", recipientId, amount)` serializes arguments according to the ABI, including arrays and structs. Methods without an ABI return value resolve to undefined. Use the preceding section’s wallet interface when you need the transaction hash.
-- **Execute a view.** The runtime calls `provider.callViewFunction` with the wallet identity and returns the outputs. The constructor’s checkpoint applies to storage reads. The view provider call has no height parameter, so use a slot read for historical values.
-- **Select or generate bindings.** For an ABI containing multiple contracts, set `contractName` in the options. Follow the deployed ABI’s method names, array lengths, and field order. From the contract package directory, run `pnpm exec tsx src/cli.ts -i <abi-file> -o <output-directory>` to generate bindings. See the [contract runtime](psy-ts-sdk/packages/contract-sdk/src/runtime/contract.ts) and [generator CLI](psy-ts-sdk/packages/contract-sdk/src/cli.ts).
+Inspect `call.contract_id`, `call.method_name` and `call.inputs` before calling `submit()` once. Previewing the call requires no signature or RPC request. The returned `submit` function submits the encoded call and returns a transaction response. Keep the call unchanged after review. For a view, `signer.call(call)` returns raw output felts. Use the contract method’s `.staticCall()` for ABI decoding.
+
+| Task | API | Behavior |
+| --- | --- | --- |
+| Read storage | `await token.balance` | Reads the field on first access. Use `withCheckpoint(cp)` for a new snapshot or `updateCheckpoint(cp)` to refresh the current instance. |
+| Encode a generated method | `await token.transfer.populateTransaction(recipientId, amount)` | Generated bindings expose typed methods directly. Dynamic TypeScript callers can use `getFunction("transfer")`. |
+| Execute a view | `await connected.getFunction(name).staticCall(...args)` | Requires a wallet identity and an ABI view method. The storage checkpoint does not pin view execution. |
+| Switch deployments | `token.attach(otherTokenId)` | Returns a new instance with the same ABI, runner and explicit storage options. |
+| Switch identities | `token.connect(provider.getSigner(otherPkHash))` | Returns a new instance. Explicit user IDs stay pinned. Otherwise the new signer supplies the storage identity. |
+
+For a custom `IContractProvider`, import `Signer` from `@psy-protocol/psy-sdk` and use `Signer.fromPublicKey(pkHash, provider)`. Use `contract.connect(signer)` to switch identities. Views return decoded ABI outputs. **Breaking change.** Direct writes, `callMethod` on writes, `.send()` and `wallet.sendTransaction()` now return a `TransactionResponse`. Replace `.sendTracked()` with `.send()`, and `wallet.sendTrackedTransaction()` with `wallet.sendTransaction()`. Code that used the returned string must now read `tx.hash`. Pick one submission path to avoid sending twice.
+
+### Encode and decode without a network
+
+```ts
+import { Interface } from "@psy-protocol/contract-sdk";
+
+const iface = new Interface(abi);
+const inputs = iface.encodeFunctionData("transfer", [recipientId, amount]);
+const call = { contract_id: tokenId, method_name: "transfer", inputs };
+```
+
+Pass the interface directly to `new Contract(tokenId, iface, runner)` to reuse it. Use `iface.decodeFunctionResult(methodName, outputs)` to decode raw result words. Regenerate existing bindings to pick up the shared decoder. Generated single-number views now return a scalar like dynamic contracts. Plain arrays no longer receive a global `toFelts()` method. Import generated bindings from their output directory.
+
+### Simulate and track a write
+
+```ts
+const transfer = connected.getFunction("transfer");
+const preview = await transfer.simulate(recipientId, amount);
+// Review preview.metadata before approving the submission.
+const tx = await transfer.send(recipientId, amount);
+const receipt = await tx.wait({ timeoutMs: 120_000, pollIntervalMs: 1_000 });
+console.log(receipt.hash, receipt.userId, receipt.checkpointId);
+```
+
+Use `.staticCall(...args)` to decode outputs from a simulated write. Neither simulation path submits. The wallet resolves the user ID and records the Realm checkpoint before submitting. If either read fails, the wallet does not submit.
+
+While the transaction response is in memory, use `tx.wait()`. After an ambiguous submission, use `error.recovery.wait()` on the same provider. Both waits stop when you cancel them or destroy the provider.
+
+To resume after a restart, persist these fields **before** calling `wait()`. This browser example stores one pending transaction. Use the same record format for `error.recovery` if submission was interrupted. Restore the provider on the original network.
+
+```ts
+const saved = JSON.stringify({
+  hash: tx.hash,
+  traceHash: tx.traceHash,
+  userId: tx.userId.toString(),
+  fromCheckpoint: tx.fromCheckpoint.toString(),
+});
+localStorage.setItem("pending-psy-tx", saved);
+```
+
+For an indexed inclusion check after restart, use the saved trace hash in the indexer's byte order. This lookup can confirm inclusion even if a later update changed the final Realm leaf in the same checkpoint.
+
+```ts
+import { isError, reverseHexBytes } from "@psy-protocol/psy-sdk";
+
+const saved = localStorage.getItem("pending-psy-tx");
+if (!saved) throw new Error("No saved transaction");
+const record = JSON.parse(saved);
+if (record.traceHash && provider.indexerProvider) {
+  const contentHash = reverseHexBytes(record.traceHash);
+  try {
+    const indexed = await provider.indexerProvider.getTransaction(contentHash);
+    if (indexed.status === "included" && indexed.tx_type === "UserEndcap" &&
+        indexed.owner_user_id != null && BigInt(indexed.owner_user_id) === BigInt(record.userId) &&
+        indexed.included_checkpoint_id != null && BigInt(indexed.included_checkpoint_id) >= BigInt(record.fromCheckpoint)) {
+      console.log("Included at checkpoint", indexed.included_checkpoint_id);
+    }
+  } catch (error) {
+    if (!isError(error, "TRANSACTION_NOT_FOUND")) throw error;
+  }
+}
+```
+
+A pending or missing indexed record can be queried again later. To wait for the saved leaf through Realm, use `provider.waitForTransaction(BigInt(record.userId), record.hash, BigInt(record.fromCheckpoint), { allowBalanceCredit: true })`. This lookup can time out if the checkpoint's final leaf has changed. Timing out or cancelling a wait leaves submission status unresolved.
 
 ### Generate bindings from a deployment ABI
 
@@ -349,55 +607,76 @@ cd psy-ts-sdk/packages/contract-sdk
 pnpm exec tsx src/cli.ts -i ../../../psy-genesis/abi/PsyTokenContract.json -o ./generated
 ```
 
-The package’s `pnpm generate` shortcut instead reads `./abi/contract.abi.json`. Its basic demo imports the bindings from `generated`, uses its own network configuration, and performs registration and contract operations. Review the demo account and network before running `pnpm example:basic` from the `demo` directory. Use the read-only balance example above when all you need is a storage query. See the [generator CLI](psy-ts-sdk/packages/contract-sdk/src/cli.ts) and [basic demo source](psy-ts-sdk/packages/contract-sdk/demo/src/examples/basic-usage.ts).
+The package’s `pnpm generate` shortcut instead reads `./abi/contract.abi.json`. Its basic demo imports the bindings from `generated` and reads a balance by default. Minting uses a previously registered account. See the [generator CLI](psy-ts-sdk/packages/contract-sdk/src/cli.ts) and [basic demo source](psy-ts-sdk/packages/contract-sdk/demo/src/examples/basic-usage.ts).
 
-The compiler entry point can compile a single source file or an in-memory, multi-file project synchronously. This function returns the function circuit definitions used for deployment:
+Load the compiler on demand. Keep the ABI together with the circuit definitions for layout-aware deployment. The local layout prover requires at least one storage field.
 
 ```ts
-import { compileSource } from "@psy-protocol/psy-sdk/local-web-compiler";
-export function compileForDeployment(source: string) {
-  const result = compileSource(source);
-  if (!result.success || !result.compile_results) {
-    throw new Error(`${result.error ?? "Compilation failed"} at offset ${result.error_offset ?? "unknown"}`);
-  }
-  return result.compile_results;
+import { loadCompiler, type Wallet } from "@psy-protocol/psy-sdk";
+import { ContractFactory } from "@psy-protocol/contract-sdk";
+
+export async function compileForDeployment(source: string, wallet: Wallet) {
+  const { compileSource } = await loadCompiler();
+  return ContractFactory.fromCompileResult(compileSource(source), wallet);
 }
 ```
 
-For multiple files, use `compileProject({ entry, files })`. The entry is an array of path components. Each item in files pairs a path-component array with the file contents. To debug execution, call `interpretSource(source, request)` or `interpretProject(project, request)` with `method_name`, `inputs`, `execution_context`, and `initial_state` as needed. Inspect `execution_result` on success. Deploy with the bound `wallet.signer.deployContract(deployer, circuitDefs)`, save the submission result, then look up the assigned contract ID in the deployment record and store it with the ABI. See the [compiler inputs and results](psy-ts-sdk/packages/psy-sdk/src/local-web-compiler/compiler.ts).
+Use `await factory.getDeployTransaction()` to build a command without submitting. After approval, call `const deployment = await factory.deploy()` once and save `deployment.contentHash`. The wallet resolves the deployer from its public key. `await deployment.waitForDeployment()` waits for the indexed deployment and returns a connected contract. Resume after a timeout with `factory.waitForDeployment(contentHash)`. If the network has no Psy Services endpoint, use `factory.attach(contractId)` with the assigned ID from the deployment record.
+
+For multiple files, use `compileProject({ entry, files })`. The entry is an array of path components. Each item in files pairs a path-component array with the file contents. To debug execution, call `interpretSource(source, request)` or `interpretProject(project, request)` with `method_name`, `inputs`, `execution_context`, and `initial_state` as needed. Inspect `execution_result` on success. See the [compiler inputs and results](psy-ts-sdk/packages/psy-sdk/src/local-web-compiler/compiler.ts).
+
+From the built psy-sdk package, run `PSY_LOCAL_READ_TEST=1 node --test scripts/localhost-lifecycle.test.mjs` to check each Realm against the Coordinator. Set `PSY_LOCAL_CONFIG` to a config file containing `networks.localhost` for forwarded loopback ports.
+
+For an authorized write test, use two dedicated registered ZKSign accounts with no pending transfer between them. Supply `PSY_LOCAL_SENDER_ID`, `PSY_LOCAL_RECIPIENT_ID`, `PSY_LOCAL_SENDER_KEY` and `PSY_LOCAL_RECIPIENT_KEY` through a secure test environment. Running `PSY_LOCAL_TX_TEST=1 node --test scripts/localhost-lifecycle.test.mjs` submits a one-unit transfer on contract 0 and a claim, incurring local fees. It checks both receipts, nonces and pending amounts. If interrupted, check the recorded leaf hashes and pending amount before attempting another run.
+
+For a read-only testnet check, run `node --test scripts/testnet-read.test.mjs` from the built psy-sdk package. This compares historical transaction records, RPC leaf values, proof roots and event streams. It requires the recorded testnet history and issues no writes.
 
 ## Step-by-step proving
 
-To support progress reporting, interruption, or resumption, call `wallet.generateTxTrace(pkHash, calls)` first. The returned trace envelope contains a `sig_hash` that can identify a local proving job. Proving and submission follow separately. For claims, use `generateBatchClaimTxTrace(pkHash, claims)` to obtain the same kind of envelope.
+`wallet.sendTransaction` prepares, signs, proves and broadcasts. To supply an external signature proof, call `wallet.attachSignature(prepared, zkSignOutputJson)` in place of `signTransaction`. Supply the ZkSign job output for the same trace. Endcap proving consumes this proof. For explicit control over a local ZK signature and proof, start with one or more contract calls. Use this flow instead of submitting the same call through `wallet.sendTransaction`.
 
 ```ts
-import type { IPsyUserWallet, GeneratedTxTraceJson, ProvingStateBlobJson,
+const prepared = await wallet.prepareTransaction(calls);
+const signed = await wallet.signTransaction(prepared);
+const tx = await wallet.provider.broadcastTransaction(await wallet.proveTransaction(signed));
+console.log(tx.hash, tx.traceHash, tx.userId, tx.fromCheckpoint);
+const receipt = await tx.wait();
+```
+
+Only the final broadcast submits. The stages share one immutable JSON trace and are bound to the originating provider and signing identity. The SDK reuses the submission promise for that prepared transaction, including an ambiguous failure after dispatch. A new preparation starts a separate transaction. Keep trace data private. `tx.traceHash` identifies the trace and `tx.hash` tracks the end-user leaf. Use the lower-level trace APIs below to persist and resume work across processes.
+
+If submission fails with `SUBMISSION_UNKNOWN`, the node may already have received the endcap. Call `await error.recovery.wait()` to check inclusion using the hashes from the original trace. This only queries inclusion and can be repeated. A wait timeout leaves inclusion unresolved. The original failure is available as `error.cause`.
+
+To support progress reporting, interruption, or resumption, call `wallet.generateTxTrace(calls)` first. The returned trace envelope contains a `sig_hash` that can identify a local proving job. Proving and submission follow separately. For claims, use `generateBatchClaimTxTrace(claims)` to obtain the same kind of envelope.
+
+```ts
+import type { Wallet, GeneratedTxTraceJson, ProvingStateBlobJson,
   ProvingProofBlobJson } from "@psy-protocol/psy-sdk";
 
 export async function advance(
-  wallet: IPsyUserWallet, pkHash: string, envelope: GeneratedTxTraceJson,
+  wallet: Wallet, envelope: GeneratedTxTraceJson,
   state?: ProvingStateBlobJson, proofs?: ProvingProofBlobJson[],
 ) {
-  const step = await wallet.proveTxTraceStep(pkHash, envelope, state, proofs);
+  const step = await wallet.proveTxTraceStep(envelope, state, proofs);
   if (step.done) return { status: "submitted" as const, txHash: step.tx_hash };
   if ("error" in step) throw new Error(step.error);
   return { status: "pending" as const, state: step.state, proofs: step.proofs };
 }
 ```
 
-Omit state and proofs on the first call. After a pending step, save the envelope, returned state, and proofs. Resume with the proofs required by the same job, keeping earlier proofs available for later steps. Stop advancing when you receive a transaction hash. Key saved progress by network, account, and sig_hash. For parallel jobs, use `proveTxTraceConcurrent(pkHash, envelope)`. See the [wallet interface](psy-ts-sdk/packages/psy-sdk/src/wallet/types.ts) and [proof data types](psy-ts-sdk/packages/psy-sdk/src/local-prover-rpc/types.ts).
+Omit state and proofs on the first call. After a pending step, save the envelope, returned state, and proofs. Resume with the proofs required by the same job, keeping earlier proofs available for later steps. Stop advancing when you receive a transaction hash. Key saved progress by network, account, and sig_hash. For parallel jobs, use `proveTxTraceConcurrent(envelope)`. See the [wallet interface](psy-ts-sdk/packages/psy-sdk/src/wallet/wallet.ts) and [proof data types](psy-ts-sdk/packages/psy-sdk/src/local-prover-rpc/types.ts).
 
 ## Private transfers and batch claims
 
 1. Obtain the recipient’s shieldAddress and the token contract ID. Build `private_transfer(receiver, value, note_commitment)` according to the token ABI. The repository ABI expects four receiver limbs, one amount, and four commitment limbs in that order. Construct the note according to the protocol, deliver the claim material to the recipient, and save the transaction identifier.
 2. Once the transfer is included in a checkpoint, the recipient obtains the note’s inclusion proof. Keep its checkpoint, user_tree_root, note_root_slot, and token_contract_id together. Use the snapshot associated with the proof and keep the claim pending until the proof becomes available.
 3. Build a ClaimBatchItem from the received material. For private_transfer, both the outer contract_id and claim.token_contract_id must match the token in the proof. The raw claim also includes owner, nullifier, note_commitment, amount, random0, random1, and either raw proof bytes or Base64-encoded bincode. Preserve the producer’s encoding and any verifier metadata.
-4. After the recipient confirms, load the claiming account with `loadLocalAccount` from the [in-memory wallet example](#in-memory-wallet). Pass the prepared, nonempty claims array to that provider’s prover. Save the returned transaction hash, then refresh the balance once the target checkpoint is visible.
+4. After the recipient confirms, load the claiming account with `loadLocalAccount` from the [in-memory wallet example](#in-memory-wallet). Pass the prepared, nonempty claims array to that wallet. Save the returned transaction hash, then refresh the balance once the target checkpoint is visible.
 
 ```js
-const { provider, pkHash } = await loadLocalAccount(network, privateKeyHex);
+const { wallet } = await loadLocalAccount(network, privateKeyHex);
 if (!claims.length) throw new Error("Provide at least one claim item");
-const txHash = await provider.prover.claimBatch(pkHash, claims);
+const txHash = await wallet.claimBatch(claims);
 console.log("Claim submitted", txHash);
 ```
 
@@ -475,7 +754,8 @@ Use the worker's preserved job selection (`realmJobs` and `coordinatorJobs`), it
 
 ```js
 // provider and pkHash come from loadLocalAccount. jobs comes from the worker backup.
-const prepared = await provider.signerProvider.prepareRewardClaim(pkHash, {
+const prover = await provider.getProver(pkHash);
+const prepared = await prover.prepareRewardClaim(pkHash, {
   rewardToken, userId, recipient, jobs, l1RpcUrl, proveProxyUrl,
 });
 ```
@@ -489,7 +769,7 @@ const prepared = await provider.signerProvider.prepareRewardClaim(pkHash, {
 For a ready claim, the external signer sends the prepared `to`, `data`, and `value` on the specified chain. Keep the returned L1 transaction hash and confirm it against the **same prepared claim**:
 
 ```js
-const confirmation = await provider.signerProvider.confirmRewardClaim(
+const confirmation = await prover.confirmRewardClaim(
   l1RpcUrl, prepared.claim, l1TxHash,
 );
 if (confirmation.status === "confirmed") {
@@ -501,18 +781,21 @@ A pending result can be checked again with the original hash. If you configure `
 
 ## Source builds and Rust
 
-When consuming built npm packages, import them by package name. To modify the prover, compiler, or generated code, initialize the repository’s submodule and install pnpm, Rust, and wasm-pack. Place the psy-compiler checkout alongside psy-sdk. See the [Rust toolchain](rust-toolchain.toml) and [Cargo dependencies](Cargo.toml).
+When consuming built npm packages, import them by package name. To modify the prover, compiler, or generated code, initialize the repository’s submodule and install pnpm, Rust, wasm-pack and wasm-tools. Place the psy-compiler checkout alongside psy-sdk. See the [Rust toolchain](rust-toolchain.toml) and [Cargo dependencies](Cargo.toml).
 
 ```sh
 git submodule update --init --recursive
 make build PSY_NETWORK=testnet
 cd psy-ts-sdk
-pnpm --filter @psy-protocol/utils run build
 pnpm --filter @psy-protocol/contract-sdk run build
 pnpm --filter @psy-protocol/evm-wallet run build
 ```
 
 The root Makefile builds prover WASM from psy-rust-sdk and compiler WASM from the sibling psy-compiler checkout, then builds the main TypeScript package. Select the build stage for the target network and produce separate artifacts for mainnet. Local dependency paths in downstream projects should point to the package directory containing package.json and dist. Rebuild downstream applications and Workers after updating the SDK. See the [Makefile](Makefile) and [local dependency and WASM guide](psy-ts-sdk/LOCAL_DEVELOPMENT.md).
+
+The default build removes the WASM `name` section with `wasm-tools` and emits standalone `.wasm` and precompressed `.wasm.br` assets in `dist/local-web-{prover,compiler}/generated`. Preserve the module-relative URLs when deploying. For requests accepting Brotli, serve the matching sidecar at the **.wasm URL** with `Content-Type: application/wasm`, `Content-Encoding: br` and `Vary: Accept-Encoding`. Otherwise serve the original WASM. If the bundler fingerprints assets, configure compression for the resulting filenames.
+
+Use `PSY_WASM_DEBUG=1` to retain symbol names or `PSY_WASM_EMBED=1` to embed gzip-compressed Base64 in the respective module. `SKIP_WASM_PACK=1` reuses existing local artifacts and preserves their compiler provenance. The optional Rust `--profile wasm` enables fat LTO for benchmarks. The production build keeps the release profile.
 
 Native Rust applications can use a path dependency. For an application checked out alongside psy-sdk, add the following entry to the dependencies section of Cargo.toml:
 
@@ -546,7 +829,7 @@ If the application already has a `psy_config::NetworkConfigGoldilocks`, pass a r
 | --- | --- |
 | The first read fails to connect | Check the network’s Coordinator JSON-RPC URL and whether the node is running. In a browser, also check CORS and mixed-content blocking on HTTPS pages accessing HTTP endpoints. |
 | A newly registered user ID is missing | Query the same Coordinator with the original pkHash and check whether checkpoints are advancing. Distinguish registration still in progress, an RPC error, and a rejected signature. |
-| The balance is zero or the nonce appears to move backward | Check wallet.status, the read height, and Realm routing. Compare the result with the user leaf or token slot at that height. |
+| The balance is zero or the nonce appears to move backward | Check registration, the read height, and Realm routing. Compare the result with the user leaf or token slot at that height. |
 | Signer not found | Import the corresponding key into the current provider instance. View calls also require a valid wallet identity. |
 | Unknown contract method during compilation or deployment | Check the deployed ABI, contract ID, and case-sensitive name. Verify whether the interface takes structured ABI arguments or a flat Felt array. |
 | The first proof stalls or the page freezes | Check that the Worker script loads as a module, the WASM build matches the network, and the browser’s Worker console is free of errors. |

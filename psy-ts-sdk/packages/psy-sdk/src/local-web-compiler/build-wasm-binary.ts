@@ -1,3 +1,4 @@
+import { writeWasmBinary } from "../wasm/encode.js";
 import fs from "fs";
 import path from "path";
 import { spawnSync } from "child_process";
@@ -69,7 +70,8 @@ function ensureWasmArtifacts(): CompilerProvenance | undefined {
         if (!fs.existsSync(wasmPath)) {
             throw new Error(`SKIP_WASM_PACK set but no wasm artifact found at ${wasmPath}`);
         }
-        return readCompilerProvenance(psyCompilerDir);
+        // Re-encoding an existing artifact cannot establish a new compiler revision.
+        return undefined;
     }
 
     const compilerProvenance = readCompilerProvenance(psyCompilerDir);
@@ -95,52 +97,5 @@ const compilerProvenance = ensureWasmArtifacts();
 
 const wasmBuffer = fs.readFileSync(wasmPath);
 assertWasmHasNoHostPaths(wasmBuffer, pathRemapPlan.forbiddenRoots);
-const base64Chunks = wasmBuffer.toString("base64").match(/.{1,65536}/g) ?? [];
-const base64ChunkString = base64Chunks.map((chunk) => `    ${JSON.stringify(chunk)},`).join("\n");
-
-const moduleContent = `
-// Auto-generated WASM binary data
-// DO NOT EDIT MANUALLY
-
-const base64Chunks: string[] = [
-${base64ChunkString}
-];
-
-function decodeBase64(chunks: string[]): Uint8Array {
-    const base64 = chunks.join("");
-    const atob = (globalThis as { atob?: (data: string) => string }).atob;
-
-    if (typeof atob === "function") {
-        const binary = atob(base64);
-        const bytes = new Uint8Array(binary.length);
-
-        for (let i = 0; i < binary.length; i += 1) {
-            bytes[i] = binary.charCodeAt(i);
-        }
-
-        return bytes;
-    }
-
-    const buffer = (globalThis as {
-        Buffer?: { from(data: string, encoding: "base64"): Uint8Array };
-    }).Buffer;
-
-    if (buffer) {
-        return new Uint8Array(buffer.from(base64, "base64"));
-    }
-
-    throw new Error("No base64 decoder is available in this environment");
-}
-
-export const wasmBinary = decodeBase64(base64Chunks);
-`;
-
-const outputPath = path.join(__dirname, "./wasm-binary.ts");
-fs.writeFileSync(outputPath, moduleContent);
-
-if (compilerProvenance) {
-    writeCompilerArtifact(compilerProvenance);
-}
-
-console.log("Compiler WASM binary module generated successfully!");
-console.log(`Size: ${wasmBuffer.length} bytes`);
+writeWasmBinary(__dirname, wasmBuffer);
+if (compilerProvenance) writeCompilerArtifact(compilerProvenance);

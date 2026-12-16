@@ -3,8 +3,6 @@ check:
 	@cd psy-ts-sdk && pnpm install && pnpm --filter @psy-protocol/psy-sdk run type-check
 
 build:
-	@$(MAKE) wasm-build
-	@cd psy-ts-sdk && pnpm install && pnpm --filter @psy-protocol/psy-sdk run build:wasm
 	@cd psy-ts-sdk && pnpm install && pnpm --filter @psy-protocol/psy-sdk run build
 
 # WASM 的 magic 来自编译期选中的阶段。localhost 与 testnet 同 magic，

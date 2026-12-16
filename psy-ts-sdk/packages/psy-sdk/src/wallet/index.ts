@@ -1,3 +1,10 @@
 export * from "./types";
-export * from "./userWallet";
 export * from "./provider";
+export * from "../rpc/runner";
+export * from "./accounts";
+export type { WalletOptions, WalletServices } from "./session";
+export { Wallet, type DetachedWallet } from "./wallet";
+export { SignType } from "../local-prover-rpc/types";
+export type { IPsyUserProverProvider } from "../local-prover-rpc/types";
+export type { PreparedTransaction, SignedTransaction, ProvenTransaction } from "./transaction";
+export { getSignatureCircuitVersions } from "../local-prover-rpc/signature-circuit-version";

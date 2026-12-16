@@ -1,3 +1,4 @@
+import { writeWasmBinary } from "../wasm/encode.js";
 import fs from "fs";
 import path from "path";
 import { spawnSync } from "child_process";
@@ -95,8 +96,10 @@ ensureWasmArtifacts();
 const wasmBuffer = fs.readFileSync(wasmPath);
 assertWasmHasNoHostPaths(wasmBuffer, pathRemapPlan.forbiddenRoots);
 const module = new WebAssembly.Module(wasmBuffer);
-if (!WebAssembly.Module.exports(module).some(entry => entry.name === "getSignatureCircuits" && entry.kind === "function")) {
-    throw new Error("Prover WASM lacks getSignatureCircuits. Rebuild without SKIP_WASM_PACK.");
+for (const name of ["getSignatureCircuits", "deriveBuiltinPublicKeyHash"]) {
+    if (!WebAssembly.Module.exports(module).some(entry => entry.name === name && entry.kind === "function")) {
+        throw new Error(`Prover WASM lacks ${name}. Rebuild without SKIP_WASM_PACK.`);
+    }
 }
 
 // Read the manifest from the same web module whose bytes we embed below.
@@ -104,63 +107,8 @@ const { initSync, getSignatureCircuits } = await import("./psy_prover.js");
 initSync({ module });
 const signatureCircuits = JSON.parse(getSignatureCircuits());
 
-const base64Chunks = wasmBuffer.toString("base64").match(/.{1,65536}/g) ?? [];
-const base64ChunkString = base64Chunks.map((chunk) => `    ${JSON.stringify(chunk)},`).join("\n");
-
-// Generate TypeScript module
-const moduleContent = `
-// Auto-generated WASM binary data
-// DO NOT EDIT MANUALLY
-
-const base64Chunks: string[] = [
-${base64ChunkString}
-];
-
-function decodeBase64(chunks: string[]): Uint8Array {
-    const base64 = chunks.join("");
-    const atob = (globalThis as { atob?: (data: string) => string }).atob;
-
-    if (typeof atob === "function") {
-        const binary = atob(base64);
-        const bytes = new Uint8Array(binary.length);
-
-        for (let i = 0; i < binary.length; i += 1) {
-            bytes[i] = binary.charCodeAt(i);
-        }
-
-        return bytes;
-    }
-
-    const buffer = (globalThis as {
-        Buffer?: { from(data: string, encoding: "base64"): Uint8Array };
-    }).Buffer;
-
-    if (buffer) {
-        return new Uint8Array(buffer.from(base64, "base64"));
-    }
-
-    throw new Error("No base64 decoder is available in this environment");
-}
-
-let binary: Uint8Array | undefined;
-
-export function getWasmBinary(): Uint8Array {
-    return binary ??= decodeBase64(base64Chunks);
-}
-`;
-
-const generatedDir = path.join(__dirname, "generated");
-fs.mkdirSync(generatedDir, { recursive: true });
-fs.writeFileSync(path.join(generatedDir, "wasm-binary.ts"), moduleContent);
+writeWasmBinary(__dirname, wasmBuffer);
 fs.writeFileSync(
-    path.join(generatedDir, "signature-circuits.ts"),
+    path.join(__dirname, "generated/signature-circuits.ts"),
     `export const signatureCircuits = ${JSON.stringify(signatureCircuits, null, 2)} as const;\n`,
 );
-
-// Preserve the public Uint8Array export for callers that explicitly import the binary.
-fs.writeFileSync(path.join(__dirname, "wasm-binary.ts"), `import { getWasmBinary } from "./generated/wasm-binary";
-export const wasmBinary = getWasmBinary();
-`);
-
-console.log('WASM binary module generated successfully!');
-console.log(`Size: ${wasmBuffer.length} bytes`);

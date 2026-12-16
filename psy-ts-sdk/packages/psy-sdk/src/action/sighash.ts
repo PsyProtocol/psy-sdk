@@ -1,3 +1,4 @@
+import { PsyError } from "../core/errors";
 import { IHashOut, hashNoPad } from "poseidon-goldilocks-lite";
 import { SIG_ACTION_CLAIM_DEPOSIT_MAGIC, SIG_ACTION_TRANSFER_MAGIC, SIG_ACTION_WITHDRAW_MAGIC } from "./constants";
 import { IPsyClaimDepositRequest, IPsySigAction, IPsyTransferRequest, IPsyWithdrawalRequest } from "./types";
@@ -9,7 +10,7 @@ import { hash256ToHashOut224, psyFelt } from "../utils/felt";
 function u256ToU32x8(value: SCNumberLike): bigint[] {
     const x = BigInt(value);
     if (x < 0n) {
-        throw new Error("amount must be non-negative");
+        throw new PsyError("INVALID_ARGUMENT", "amount must be non-negative");
     }
 
     const mask = 0xffffffffn;

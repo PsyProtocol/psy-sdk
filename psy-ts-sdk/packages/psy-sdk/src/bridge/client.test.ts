@@ -335,3 +335,15 @@ describe("PoseidonBridgeClient.proveWithdrawalClaim", () => {
         expect(Array.isArray((body.params[0] as BridgeWithdrawalBatchWitnessInput).withdrawals)).toBe(true);
     });
 });
+it("classifies bridge network failures, malformed successes and invalid words", async () => {
+    const query = { depositIndex: 1, sourceChainIndex: 0, snapshotDepositCount: 2 };
+    const cause = new Error("offline");
+    const bridge = new PoseidonBridgeClient({ sendRequest: async () => { throw cause; } });
+    await expect(bridge.getDepositClaimProof("http://localhost", query)).rejects.toMatchObject({ code: "NETWORK_ERROR", cause });
+    const { client } = recordingHttpClient({ statusCode: 200, body: { success: true } });
+    await expect(new PoseidonBridgeClient(client).getDepositClaimProof("http://localhost", query))
+        .rejects.toMatchObject({ code: "BAD_DATA" });
+    const { hexToU32x8, u32x8ToHex } = await import("./client");
+    expect(() => hexToU32x8("gg".repeat(32))).toThrow(expect.objectContaining({ code: "INVALID_ARGUMENT" }));
+    expect(() => u32x8ToHex([...Array(7).fill(0), -1])).toThrow(expect.objectContaining({ code: "INVALID_ARGUMENT" }));
+});

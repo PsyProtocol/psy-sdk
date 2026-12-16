@@ -17,37 +17,22 @@ export * from "./QBCDeployContract";
 export * from "./QBCDeployContractV2";
 export * from "./QCheckpointGlobalStateRootsRPCRequest";
 export * from "./QCheckpointLeafDataFRPCRequest";
-export * from "./QCheckpointLeafDataRPCRequest";
 export * from "./QCheckpointTreeLeafHashFRPCRequest";
-export * from "./QCheckpointTreeLeafHashRPCRequest";
 export * from "./QCheckpointTreeMerkleProofFRPCRequest";
-export * from "./QCheckpointTreeMerkleProofRPCRequest";
 export * from "./QCheckpointTreeRootFRPCRequest";
-export * from "./QCheckpointTreeRootRPCRequest";
 export * from "./QClaimDepositRPCRequest";
 export * from "./QContractCodeDefinitionFRPCRequest";
-export * from "./QContractCodeDefinitionRPCRequest";
 export * from "./QContractFunctionTreeLeafHashFRPCRequest";
-export * from "./QContractFunctionTreeLeafHashRPCRequest";
 export * from "./QContractFunctionTreeMerkleProofFRPCRequest";
-export * from "./QContractFunctionTreeMerkleProofRPCRequest";
 export * from "./QContractFunctionTreeRootFRPCRequest";
-export * from "./QContractFunctionTreeRootRPCRequest";
 export * from "./QContractLeafDataFRPCRequest";
-export * from "./QContractLeafDataRPCRequest";
 export * from "./QContractTreeLeafHashFRPCRequest";
-export * from "./QContractTreeLeafHashRPCRequest";
 export * from "./QContractTreeMerkleProofFRPCRequest";
-export * from "./QContractTreeMerkleProofRPCRequest";
 export * from "./QContractTreeRootFRPCRequest";
-export * from "./QContractTreeRootRPCRequest";
 export * from "./QDeployContractRPCRequest";
 export * from "./QDepositTreeLeafHashFRPCRequest";
-export * from "./QDepositTreeLeafHashRPCRequest";
 export * from "./QDepositTreeMerkleProofFRPCRequest";
-export * from "./QDepositTreeMerkleProofRPCRequest";
 export * from "./QDepositTreeRootFRPCRequest";
-export * from "./QDepositTreeRootRPCRequest";
 export * from "./PsyCheckpointGlobalStateRoots";
 export * from "./PsyCheckpointLeaf";
 export * from "./PsyCheckpointLeafCompact";
@@ -60,7 +45,6 @@ export * from "./PsyUserLeaf";
 export * from "./PsyUserPublicKeyRecord";
 export * from "./QHashOut";
 export * from "./QBlockStateFRPCRequest";
-export * from "./QBlockStateRPCRequest";
 export * from "./QLatestCheckpointTreeRootRPCRequest";
 export * from "./QLatestBlockStateRPCRequest";
 export * from "./QRPCRequest";
@@ -80,26 +64,16 @@ export * from "./QUserContractTreeMerkleProofRPCRequest";
 export * from "./QUserContractTreeRootFRPCRequest";
 export * from "./QUserContractTreeRootRPCRequest";
 export * from "./QUserLeafDataFRPCRequest";
-export * from "./QUserLeafDataRPCRequest";
 export * from "./QUserRegistrationTreeLeafHashFRPCRequest";
-export * from "./QUserRegistrationTreeLeafHashRPCRequest";
 export * from "./QUserRegistrationTreeMerkleProofFRPCRequest";
-export * from "./QUserRegistrationTreeMerkleProofRPCRequest";
 export * from "./QUserRegistrationTreeRootFRPCRequest";
-export * from "./QUserRegistrationTreeRootRPCRequest";
-export * from "./QUserSubTreeMerkleProofRPCRequest";
 export * from "./QUserTreeLeafHashFRPCRequest";
 export * from "./QUserTreeLeafHashRPCRequest";
 export * from "./QUserTreeMerkleProofFRPCRequest";
-export * from "./QUserTreeMerkleProofRPCRequest";
 export * from "./QUserTreeRootFRPCRequest";
-export * from "./QUserTreeRootRPCRequest";
 export * from "./QWithdrawalTreeLeafHashFRPCRequest";
-export * from "./QWithdrawalTreeLeafHashRPCRequest";
 export * from "./QWithdrawalTreeMerkleProofFRPCRequest";
-export * from "./QWithdrawalTreeMerkleProofRPCRequest";
 export * from "./QWithdrawalTreeRootFRPCRequest";
-export * from "./QWithdrawalTreeRootRPCRequest";
 export * from "./SubmitUserEndCapNonProofCoreInput";
 export * from "./SubmitUserEndCapNonProofInput";
 export * from "./UPSEndCapResultCompact";
@@ -107,13 +81,6 @@ export * from "./ZKPublicKeyInfo";
 export * from "./plonkTypes";
 export * from "./vmTypes";
 
-
-// Converted from Rust ContractCallArgs
-export interface ContractCallArgs {
-    contract_id: bigint;
-    method_name: string;
-    inputs: bigint[];
-}
 
 // Converted from Rust WalletKeyPair
 export interface WalletKeyPair {
@@ -202,244 +169,35 @@ export interface LatestCheckpointResponse {
     checkpoint_id: bigint;
 }
 
-// Request types for RPC methods
-export interface QContractLeafDataRPCRequest {
-    checkpoint_id: number;
-    contract_id: number;
-}
+// Legacy callers use numbers. Derive field names from the generated Rust request types.
+type NumberRequest<T> = { [K in keyof T]: T[K] extends bigint ? number : T[K] };
 
-export interface QContractLeafDataFRPCRequest {
-    checkpoint_id: bigint;
-    contract_id: bigint;
-}
-
-export interface QCheckpointLeafDataRPCRequest {
-    checkpoint_id: number;
-}
-
-export interface QCheckpointLeafDataFRPCRequest {
-    checkpoint_id: bigint;
-}
-
-export interface QContractCodeDefinitionRPCRequest {
-    contract_id: number;
-}
-
-export interface QContractCodeDefinitionFRPCRequest {
-    contract_id: bigint;
-}
-
-export interface QBlockStateRPCRequest {
-    checkpoint_id: number;
-}
-
-export interface QBlockStateFRPCRequest {
-    checkpoint_id: bigint;
-}
-
-export interface QUserRegistrationTreeRootRPCRequest {
-    checkpoint_id: number;
-}
-
-export interface QUserRegistrationTreeRootFRPCRequest {
-    checkpoint_id: bigint;
-}
-
-export interface QUserRegistrationTreeLeafHashRPCRequest {
-    checkpoint_id: number;
-    leaf_index: number;
-}
-
-export interface QUserRegistrationTreeLeafHashFRPCRequest {
-    checkpoint_id: bigint;
-    leaf_index: bigint;
-}
-
-export interface QUserRegistrationTreeMerkleProofRPCRequest {
-    checkpoint_id: number;
-    leaf_index: number;
-}
-
-export interface QUserRegistrationTreeMerkleProofFRPCRequest {
-    checkpoint_id: bigint;
-    leaf_index: bigint;
-}
-
-export interface QUserTreeRootRPCRequest {
-    checkpoint_id: number;
-}
-
-export interface QUserTreeRootFRPCRequest {
-    checkpoint_id: bigint;
-}
-
-export interface QUserSubTreeMerkleProofRPCRequest {
-    checkpoint_id: number;
-    root_level: number;
-    leaf_level: number;
-    leaf_index: number;
-}
-
-export interface QUserLeafDataRPCRequest {
-    checkpoint_id: number;
-    user_id: number;
-}
-
-export interface QUserTreeMerkleProofRPCRequest {
-    checkpoint_id: number;
-    user_id: number;
-}
-
-export interface QUserTreeMerkleProofFRPCRequest {
-    checkpoint_id: bigint;
-    user_id: bigint;
-}
-
-export interface QContractFunctionTreeRootRPCRequest {
-    checkpoint_id: number;
-    contract_id: number;
-}
-
-export interface QContractFunctionTreeRootFRPCRequest {
-    checkpoint_id: bigint;
-    contract_id: bigint;
-}
-
-export interface QContractFunctionTreeLeafHashRPCRequest {
-    checkpoint_id: number;
-    contract_id: number;
-    function_id: number;
-}
-
-export interface QContractFunctionTreeLeafHashFRPCRequest {
-    checkpoint_id: bigint;
-    contract_id: bigint;
-    function_id: bigint;
-}
-
-export interface QContractFunctionTreeMerkleProofRPCRequest {
-    checkpoint_id: number;
-    contract_id: number;
-    function_id: number;
-}
-
-export interface QContractFunctionTreeMerkleProofFRPCRequest {
-    checkpoint_id: bigint;
-    contract_id: bigint;
-    function_id: bigint;
-}
-
-export interface QContractTreeRootRPCRequest {
-    checkpoint_id: number;
-}
-
-export interface QContractTreeRootFRPCRequest {
-    checkpoint_id: bigint;
-}
-
-export interface QContractTreeLeafHashRPCRequest {
-    checkpoint_id: number;
-    contract_id: number;
-}
-
-export interface QContractTreeLeafHashFRPCRequest {
-    checkpoint_id: bigint;
-    contract_id: bigint;
-}
-
-export interface QContractTreeMerkleProofRPCRequest {
-    checkpoint_id: number;
-    contract_id: number;
-}
-
-export interface QContractTreeMerkleProofFRPCRequest {
-    checkpoint_id: bigint;
-    contract_id: bigint;
-}
-
-export interface QDepositTreeRootRPCRequest {
-    checkpoint_id: number;
-}
-
-export interface QDepositTreeRootFRPCRequest {
-    checkpoint_id: bigint;
-}
-
-export interface QDepositTreeLeafHashRPCRequest {
-    checkpoint_id: number;
-    deposit_id: number;
-}
-
-export interface QDepositTreeLeafHashFRPCRequest {
-    checkpoint_id: bigint;
-    deposit_id: bigint;
-}
-
-export interface QDepositTreeMerkleProofRPCRequest {
-    checkpoint_id: number;
-    deposit_id: number;
-}
-
-export interface QDepositTreeMerkleProofFRPCRequest {
-    checkpoint_id: bigint;
-    deposit_id: bigint;
-}
-
-export interface QWithdrawalTreeRootRPCRequest {
-    checkpoint_id: number;
-}
-
-export interface QWithdrawalTreeRootFRPCRequest {
-    checkpoint_id: bigint;
-}
-
-export interface QWithdrawalTreeLeafHashRPCRequest {
-    checkpoint_id: number;
-    withdrawal_id: number;
-}
-
-export interface QWithdrawalTreeLeafHashFRPCRequest {
-    checkpoint_id: bigint;
-    withdrawal_id: bigint;
-}
-
-export interface QWithdrawalTreeMerkleProofRPCRequest {
-    checkpoint_id: number;
-    withdrawal_id: number;
-}
-
-export interface QWithdrawalTreeMerkleProofFRPCRequest {
-    checkpoint_id: bigint;
-    withdrawal_id: bigint;
-}
-
-export interface QCheckpointTreeRootRPCRequest {
-    checkpoint_id: number;
-}
-
-export interface QCheckpointTreeRootFRPCRequest {
-    checkpoint_id: bigint;
-}
-
-export interface QCheckpointTreeLeafHashRPCRequest {
-    checkpoint_id: number;
-    leaf_checkpoint_id: number;
-}
-
-export interface QCheckpointTreeLeafHashFRPCRequest {
-    checkpoint_id: bigint;
-    leaf_checkpoint_id: bigint;
-}
-
-export interface QCheckpointTreeMerkleProofRPCRequest {
-    checkpoint_id: number;
-    leaf_checkpoint_id: number;
-}
-
-export interface QCheckpointTreeMerkleProofFRPCRequest {
-    checkpoint_id: bigint;
-    leaf_checkpoint_id: bigint;
-}
+export type QContractLeafDataRPCRequest = NumberRequest<import("./QContractLeafDataRPCRequest").QContractLeafDataRPCRequest>;
+export type QCheckpointLeafDataRPCRequest = NumberRequest<import("./QCheckpointLeafDataRPCRequest").QCheckpointLeafDataRPCRequest>;
+export type QContractCodeDefinitionRPCRequest = NumberRequest<import("./QContractCodeDefinitionRPCRequest").QContractCodeDefinitionRPCRequest>;
+export type QBlockStateRPCRequest = NumberRequest<import("./QBlockStateRPCRequest").QBlockStateRPCRequest>;
+export type QUserRegistrationTreeRootRPCRequest = NumberRequest<import("./QUserRegistrationTreeRootRPCRequest").QUserRegistrationTreeRootRPCRequest>;
+export type QUserRegistrationTreeLeafHashRPCRequest = NumberRequest<import("./QUserRegistrationTreeLeafHashRPCRequest").QUserRegistrationTreeLeafHashRPCRequest>;
+export type QUserRegistrationTreeMerkleProofRPCRequest = NumberRequest<import("./QUserRegistrationTreeMerkleProofRPCRequest").QUserRegistrationTreeMerkleProofRPCRequest>;
+export type QUserTreeRootRPCRequest = NumberRequest<import("./QUserTreeRootRPCRequest").QUserTreeRootRPCRequest>;
+export type QUserSubTreeMerkleProofRPCRequest = NumberRequest<import("./QUserSubTreeMerkleProofRPCRequest").QUserSubTreeMerkleProofRPCRequest>;
+export type QUserLeafDataRPCRequest = NumberRequest<import("./QUserLeafDataRPCRequest").QUserLeafDataRPCRequest>;
+export type QUserTreeMerkleProofRPCRequest = NumberRequest<import("./QUserTreeMerkleProofRPCRequest").QUserTreeMerkleProofRPCRequest>;
+export type QContractFunctionTreeRootRPCRequest = NumberRequest<import("./QContractFunctionTreeRootRPCRequest").QContractFunctionTreeRootRPCRequest>;
+export type QContractFunctionTreeLeafHashRPCRequest = NumberRequest<import("./QContractFunctionTreeLeafHashRPCRequest").QContractFunctionTreeLeafHashRPCRequest>;
+export type QContractFunctionTreeMerkleProofRPCRequest = NumberRequest<import("./QContractFunctionTreeMerkleProofRPCRequest").QContractFunctionTreeMerkleProofRPCRequest>;
+export type QContractTreeRootRPCRequest = NumberRequest<import("./QContractTreeRootRPCRequest").QContractTreeRootRPCRequest>;
+export type QContractTreeLeafHashRPCRequest = NumberRequest<import("./QContractTreeLeafHashRPCRequest").QContractTreeLeafHashRPCRequest>;
+export type QContractTreeMerkleProofRPCRequest = NumberRequest<import("./QContractTreeMerkleProofRPCRequest").QContractTreeMerkleProofRPCRequest>;
+export type QDepositTreeRootRPCRequest = NumberRequest<import("./QDepositTreeRootRPCRequest").QDepositTreeRootRPCRequest>;
+export type QDepositTreeLeafHashRPCRequest = NumberRequest<import("./QDepositTreeLeafHashRPCRequest").QDepositTreeLeafHashRPCRequest>;
+export type QDepositTreeMerkleProofRPCRequest = NumberRequest<import("./QDepositTreeMerkleProofRPCRequest").QDepositTreeMerkleProofRPCRequest>;
+export type QWithdrawalTreeRootRPCRequest = NumberRequest<import("./QWithdrawalTreeRootRPCRequest").QWithdrawalTreeRootRPCRequest>;
+export type QWithdrawalTreeLeafHashRPCRequest = NumberRequest<import("./QWithdrawalTreeLeafHashRPCRequest").QWithdrawalTreeLeafHashRPCRequest>;
+export type QWithdrawalTreeMerkleProofRPCRequest = NumberRequest<import("./QWithdrawalTreeMerkleProofRPCRequest").QWithdrawalTreeMerkleProofRPCRequest>;
+export type QCheckpointTreeRootRPCRequest = NumberRequest<import("./QCheckpointTreeRootRPCRequest").QCheckpointTreeRootRPCRequest>;
+export type QCheckpointTreeLeafHashRPCRequest = NumberRequest<import("./QCheckpointTreeLeafHashRPCRequest").QCheckpointTreeLeafHashRPCRequest>;
+export type QCheckpointTreeMerkleProofRPCRequest = NumberRequest<import("./QCheckpointTreeMerkleProofRPCRequest").QCheckpointTreeMerkleProofRPCRequest>;
 
 export type JobLocation =
     | { Realm: number }

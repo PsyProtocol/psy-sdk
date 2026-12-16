@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { brotliCompressSync, constants } from 'node:zlib';
 import resolve from '@rollup/plugin-node-resolve';
 import commonjs from '@rollup/plugin-commonjs';
 import typescript from '@rollup/plugin-typescript';
@@ -5,7 +7,8 @@ import typescript from '@rollup/plugin-typescript';
 const input = {
     index: 'src/index.ts',
     'expert/index': 'src/expert/index.ts',
-    'local-web-prover/index': 'src/local-web-prover/index.ts',
+    'rpc/index': 'src/rpc/index.ts',
+    'wallet/index': 'src/wallet/index.ts',
     'local-web-compiler/index': 'src/local-web-compiler/index.ts',
     'local-web-compiler/compiler': 'src/local-web-compiler/compiler.ts',
     // Keep raw wasm-bindgen entry as explicit Rollup input so exports like
@@ -41,6 +44,27 @@ export default {
         }
     ],
     plugins: [
+        {
+            name: 'psy-package-assets',
+            buildStart() {
+                // Runtime files use .mjs/.cjs. Resolve shared .d.ts files as CommonJS
+                // so NodeNext supports extensionless declarations and CJS consumers.
+                this.emitFile({ type: 'asset', fileName: 'package.json', source: '{"type":"commonjs"}\n' });
+                for (const kind of ['prover', 'compiler']) {
+                    const dir = `local-web-${kind}/generated`;
+                    const fileName = `${dir}/psy_${kind}_bg.wasm`;
+                    if (!existsSync(`src/${fileName}`)) continue;
+                    const source = readFileSync(`src/${fileName}`);
+                    this.emitFile({ type: 'asset', fileName, source });
+                    const previous = `dist/${fileName}`;
+                    const reuse = existsSync(previous + '.br') && existsSync(previous) && readFileSync(previous).equals(source);
+                    const compressed = reuse ? readFileSync(previous + '.br') : brotliCompressSync(source, {
+                        params: { [constants.BROTLI_PARAM_QUALITY]: 11 }
+                    });
+                    this.emitFile({ type: 'asset', fileName: fileName + '.br', source: compressed });
+                }
+            }
+        },
         resolve({
             extensions: ['.ts', '.js'],
             moduleDirectories: ['node_modules'],

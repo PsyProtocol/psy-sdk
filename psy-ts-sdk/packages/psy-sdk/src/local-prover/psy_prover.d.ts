@@ -305,6 +305,11 @@ export class WasmRpcServer {
     trace_proof_job_step_indices_json(envelope_json: string): string;
 }
 
+/**
+ * Derive an identity without constructing the network-bound proving session.
+ */
+export function deriveBuiltinPublicKeyHash(private_key: string, sign_type: string, fingerprint?: string | null): string;
+
 export function getSignatureCircuits(): string;
 
 export function init_logging(): void;

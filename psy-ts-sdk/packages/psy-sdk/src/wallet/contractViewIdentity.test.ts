@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { Contract } from "../../../contract-sdk/src/runtime/contract";
-import { Signer } from "../../../contract-sdk/src/runtime/types";
+import { Signer } from "../rpc/runner";
 import type { AbiInput } from "../../../contract-sdk/src/types/abi-format";
 
 const VIEW_ABI: AbiInput = {
@@ -51,7 +51,7 @@ describe("Contract view identity", () => {
         const contract = new Contract(4n, VIEW_ABI, provider, { checkpointId: 3n, userId: 2n });
 
         await expect(contract.callMethod("get_value")).rejects.toThrow(
-            "Signer required for view functions. Use contract.attach(signer)",
+            "Signer required for view functions. Use contract.connect(signer)",
         );
         expect(provider.callViewFunction).not.toHaveBeenCalled();
     });

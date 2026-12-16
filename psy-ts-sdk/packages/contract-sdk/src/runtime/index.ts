@@ -1,3 +1,4 @@
+export { ContractFactory, type DeploymentRunner } from "./contract-factory";
 export { Contract, ContractOptions } from "./contract";
 export { RecursiveDecoder } from "./decoder";
 export { createMerkleHelper, calculateOffset, keccak256Felt } from "./merkle-helper";
@@ -19,5 +20,4 @@ export {
     IContractProvider,
     IContractStateReader,
     Decodable,
-    Signer,
 } from "./types";

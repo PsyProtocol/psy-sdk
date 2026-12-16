@@ -3,11 +3,11 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "fs";
 import { dirname, join } from "path";
 import { OriginalFormatContractGenerator } from "./original-format-generator";
-import { DecoderGenerator } from "./decoder-generator";
-import { TypesGenerator } from "./types-generator";
 import { AbiConverter } from "../converters/abi-converter";
 import { AbiInput, isAbi } from "../types/abi-format";
-import { PsyJSON } from "@psy-protocol/psy-sdk";
+import { PsyJSON } from "@psy-protocol/psy-sdk/rpc";
+
+type BindingExport = { name: string; module: string; exported: string };
 
 export class SDKGenerator {
     constructor(private outputDir: string) {}
@@ -50,32 +50,41 @@ export class SDKGenerator {
 
         // Emit the same runtime used by dynamic contracts into the standalone SDK.
         const sourceDir = join(__dirname, "../../src");
-        files.set("decoder.ts", new DecoderGenerator().generate());
-        for (const [output, source] of [
-            ["proxy.ts", "runtime/proxy.ts"],
-            ["runtime/serializer.ts", "runtime/serializer.ts"],
-            ["types/abi-format.ts", "types/abi-format.ts"],
-        ]) {
-            files.set(output, readFileSync(join(sourceDir, source), "utf8"));
+        for (const name of ["contract", "contract-factory", "base-contract", "interface", "merkle-helper", "types", "decoder", "proxy", "serializer"]) {
+            const file = `runtime/${name}.ts`;
+            files.set(file, readFileSync(join(sourceDir, file), "utf8"));
         }
-
-        // Generate types
-        console.log("📝 Generating types...");
-        const typesGenerator = new TypesGenerator();
-        files.set("types.ts", typesGenerator.generate());
+        const converter = "converters/abi-converter.ts";
+        files.set(converter, readFileSync(join(sourceDir, converter), "utf8"));
+        files.set("types/abi-format.ts", readFileSync(join(sourceDir, "types/abi-format.ts"), "utf8"));
+        for (const name of ["types", "decoder", "proxy"]) {
+            files.set(`${name}.ts`, `export * from "./runtime/${name}";\n`);
+        }
 
         // Generate contracts
         console.log("📝 Generating contracts...");
+        const moduleNames = new Set(["index", "types", "decoder", "proxy"]);
+        const exportNames = new Set(["Interface", "ContractFactory", "RecursiveDecoder", "FeltValue", "Felt",
+            "ISigner", "IContractProvider", "IContractStateReader", "u32", "GHash", "PsyFixedArray", "ToFelts", "Decodable"]);
+        const bindings: BindingExport[] = [];
         for (const contract of abi.contracts) {
+            const name: string = contract.name;
+            let module = name;
+            while (moduleNames.has(module.toLowerCase())) module += ".contract";
+            moduleNames.add(module.toLowerCase());
+            let exported = name;
+            while (exportNames.has(exported)) exported += "Contract";
+            exportNames.add(exported);
+            bindings.push({ name, module, exported });
             const contractGenerator = new OriginalFormatContractGenerator(contract);
             const contractCode = contractGenerator.generate();
-            files.set(`${contract.name}.ts`, contractCode);
-            console.log(`  ✓ Generated ${contract.name}.ts`);
+            files.set(`${module}.ts`, contractCode);
+            console.log(`  ✓ Generated ${module}.ts`);
         }
 
         // Generate index
-        const contractNames = abi.contracts.map((c: any) => c.name);
-        files.set("index.ts", this.generateIndex(contractNames));
+        const contractNames = bindings.map(binding => binding.exported);
+        files.set("index.ts", this.generateIndex(bindings));
 
         // Generate README
         files.set("README.md", this.generateReadme(contractNames));
@@ -88,17 +97,19 @@ export class SDKGenerator {
         }
     }
 
-    private generateIndex(contractNames: string[]): string {
-        const contractImports = contractNames.map((name) => `export { ${name} } from './${name}';`).join("\n");
+    private generateIndex(bindings: BindingExport[]): string {
+        const contractImports = bindings.map(({ name, module, exported }) => {
+            const specifier = name === exported ? name : `${name} as ${exported}`;
+            return `export { ${specifier} } from './${module}';`;
+        }).join("\n");
 
         return `// Auto-generated index file - Do not edit manually
 export * from './types';
 export { RecursiveDecoder } from './decoder';
+export { Interface } from './runtime/interface';
+export { ContractFactory } from './runtime/contract-factory';
 ${contractImports}
 
-// Re-export common types for convenience
-export type { Felt, IContractStateReader, ISigner } from './types';
-export { Signer } from './types';
 `;
     }
 
@@ -116,42 +127,17 @@ ${contractList}
 
 ## Usage
 
-### Basic Usage (Read-Only)
+Pass a connected wallet. The first storage read resolves its user ID and checkpoint.
+Call generated ABI methods directly or use getFunction(name). Writes return a TransactionResponse with hash and wait().
+Use staticCall for views or to simulate a write. Use populateTransaction to encode a call without sending it.
 
 \`\`\`typescript
 import { ${firstContract} } from './index';
+import type { Wallet, Felt } from '@psy-protocol/psy-sdk';
 
-// Initialize provider
-const provider = {
-  async getContractState(contractId, userId, slots) {
-    // Your implementation
-  },
-  async sendTransaction(contractId, functionName, args, publicKey?) {
-    // Your implementation
-  }
-};
-
-// Create contract instance for reading
-const contract = new ${firstContract}(userId, contractId, provider);
-
-// Read state variables
-const balance = await contract.balance;
-\`\`\`
-
-### With Signer (Read + Write)
-
-\`\`\`typescript
-import { ${firstContract}, Signer } from './index';
-
-// Create a signer with your public key
-const publicKey = "0x...";
-const signer = Signer.fromPublicKey(publicKey, provider);
-
-// Create contract with signer
-const contract = new ${firstContract}(userId, contractId, signer);
-
-// Now you can call state-changing functions
-await contract.mint(1000n);
+export function open(wallet: Wallet, contractId: Felt) {
+  return new ${firstContract}(contractId, wallet);
+}
 \`\`\`
 `;
     }
@@ -163,7 +149,7 @@ await contract.mint(1000n);
                     target: "ES2020",
                     module: "commonjs",
                     moduleResolution: "node",
-                    lib: ["ES2020"],
+                    lib: ["ES2020", "DOM"],
                     strict: false,
                     skipLibCheck: true,
                     esModuleInterop: true,
@@ -178,9 +164,15 @@ await contract.mint(1000n);
     }
 
     private generatePackageJson(): string {
+        const { dependencies, version } = require("../../package.json");
+        const sdk = dependencies["@psy-protocol/psy-sdk"];
         return JSON.stringify(
             {
                 name: "@psy-protocol/generated-contract-sdk",
+                dependencies: {
+                    "@psy-protocol/psy-sdk": sdk === "workspace:*" ? version : sdk,
+                    ethers: dependencies.ethers,
+                },
                 private: true,
                 type: "commonjs",
             },

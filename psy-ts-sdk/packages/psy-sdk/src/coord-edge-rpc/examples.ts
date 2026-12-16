@@ -1,5 +1,5 @@
 import { CoordinatorEdgeRpcProvider } from "./client";
-import { ClientConfig } from "../provider";
+import { ClientConfig } from "../rpc/provider";
 
 /**
  * Example 1: Basic usage (backward compatible)

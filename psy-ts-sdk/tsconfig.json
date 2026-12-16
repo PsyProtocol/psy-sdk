@@ -4,6 +4,10 @@
   "compilerOptions": {
     "baseUrl": ".",
     "paths": {
+      "@psy-protocol/psy-sdk/rpc": ["packages/psy-sdk/src/rpc"],
+      "@psy-protocol/psy-sdk/wallet": ["packages/psy-sdk/src/wallet"],
+      "@psy-protocol/psy-sdk/prover": ["packages/psy-sdk/src/local-web-prover"],
+      "@psy-protocol/psy-sdk/compiler": ["packages/psy-sdk/src/local-web-compiler"],
       "@psy-protocol/*": ["packages/*/src"]
     },
     "noEmit": true,

@@ -29,13 +29,9 @@ export type SerializedWasmValue =
 export type WasmWorkerRequest = {
   id: number;
   /**
-   * "provider" (default) dispatches against a PsyWasmWebProverProvider INSTANCE
-   * method (execContractCall, claimBatch, registerUser, …). "static" dispatches
-   * against the static PsyWasmWebProverProvider.wasmServer — the inner
-   * WasmRpcServer — for methods the provider class doesn't re-expose as instance
-   * methods, notably prove_private_note_inclusion_json (the private-note
-   * inclusion proof). Both run on the SAME worker, so the static server shares
-   * the signer registry registerUser installed.
+   * "provider" calls an SDK method. "static" calls the underlying WasmRpcServer
+   * directly, for example prove_private_note_inclusion_json. Both modes share
+   * the worker's session and signer registry for this network configuration.
    */
   mode?: "provider" | "static";
   method: string;

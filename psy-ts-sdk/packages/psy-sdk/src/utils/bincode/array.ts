@@ -1,3 +1,4 @@
+import { PsyError } from "../../core/errors";
 import { IBincodeDeserializeResult, IBincodeSerializeHelper } from "./types";
 import { readU64LEFromBytes } from "../byteView";
 
@@ -10,7 +11,7 @@ class BincodeArraySerializeHelper<T> implements IBincodeSerializeHelper<T[]> {
     }
     deserializeObject(data: Uint8Array, offset = 0): IBincodeDeserializeResult<T[]> {
         if (data.length < 8) {
-            throw new Error("BincodeArraySerializeHelper: Invalid data length");
+            throw new PsyError("INVALID_ARGUMENT", "BincodeArraySerializeHelper: Invalid data length");
         }
         const length = Number(readU64LEFromBytes(data, offset).toString());
         if (length === 0) {
@@ -20,7 +21,7 @@ class BincodeArraySerializeHelper<T> implements IBincodeSerializeHelper<T[]> {
                 readLength: 8,
             };
         } else if (length > MAX_ARRAY_LENGTH) {
-            throw new Error(
+            throw new PsyError("INVALID_ARGUMENT",
                 `BincodeArraySerializeHelper: Invalid array length ${length}, exceeds MAX_ARRAY_LENGTH (${length} > ${MAX_ARRAY_LENGTH})`
             );
         } else {

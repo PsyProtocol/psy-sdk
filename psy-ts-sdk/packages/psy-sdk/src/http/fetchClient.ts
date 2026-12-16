@@ -1,3 +1,4 @@
+import { PsyError } from "../core/errors";
 import { IHTTPClient, ISimpleHTTPRequest, ISimpleHTTPResponse } from "./types";
 
 type FetchImplementation = (
@@ -14,7 +15,7 @@ class FetchHTTPClient implements IHTTPClient {
         } else if (typeof globalThis.fetch === "function") {
             this.fetchImplementation = globalThis.fetch.bind(globalThis);
         } else {
-            throw new Error("No fetch implementation provided");
+            throw new PsyError("UNSUPPORTED_OPERATION", "No fetch implementation provided");
         }
     }
     async sendRequest(request: ISimpleHTTPRequest): Promise<ISimpleHTTPResponse> {

@@ -1,3 +1,4 @@
+import { PsyError } from "../core/errors";
 function readU32LEFromBytes(bytes: Uint8Array | number[], offset = 0): number {
     return bytes[offset] + (bytes[offset + 1] << 8) + (bytes[offset + 2] << 16) + (bytes[offset + 3] << 24);
 }
@@ -36,7 +37,7 @@ function u8ArrayToHex(x: Uint8Array | number[]): string {
 function hexToU8Array(hex: string): Uint8Array {
     const hexString = hex.charAt(1) === "x" ? hex.substring(2) : hex;
     if (hexString.length % 2 === 1) {
-        throw new Error("hex strings must have an even number of characters");
+        throw new PsyError("INVALID_ARGUMENT", "hex strings must have an even number of characters");
     }
     const output = new Uint8Array(hexString.length / 2);
     for (let i = 0, l = hexString.length / 2; i < l; i++) {
