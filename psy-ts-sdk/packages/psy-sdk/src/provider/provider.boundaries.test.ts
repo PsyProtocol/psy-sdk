@@ -119,7 +119,7 @@ describe.each(fixtures)("$name cache configuration boundaries", (fixture) => {
 });
 
 describe.each(fixtures)("$name same-call read failover", (fixture) => {
-    test("tries each healthy endpoint within the default attempt budget", async () => {
+    test.each([true, false])("tries each endpoint within the default attempt budget with monitoring %s", async (monitor) => {
         const third = "https://third.invalid";
         const requests: string[] = [];
         const sendRequest = async (request: ISimpleHTTPRequest) => {
@@ -128,7 +128,7 @@ describe.each(fixtures)("$name same-call read failover", (fixture) => {
             return success(fixture.result);
         };
         const { provider, read } = fixture.create([primary, secondary, third], {
-            multiProvider: {}, retry: { baseDelay: 0 },
+            multiProvider: monitor ? {} : undefined, retry: { baseDelay: 0 },
         }, { sendRequest });
         try {
             await expect(read()).resolves.toEqual(fixture.result);

@@ -462,8 +462,8 @@ export abstract class Provider {
                 let result: T;
 
                 if (this.urls.length === 1 || !this.config.multiProvider) {
-                    // Single provider or multi-provider disabled
-                    result = await this.directRpcWithHeaders<T>(this.urls[0], method, params, id, jsonrpc, headers, signal);
+                    // URL arrays from RpcProvider omit health monitoring. Honor read failover anyway.
+                    result = await this.directRpcWithHeaders<T>(isReadOperation && attempt > 0 ? url : this.urls[0], method, params, id, jsonrpc, headers, signal);
                 } else {
                     // Multi-provider logic
                     switch (this.multiProviderConfig.strategy) {
@@ -512,7 +512,7 @@ export abstract class Provider {
                 // A read retry must use the health state updated by the failed
                 // attempt, not the URL selected before the retry loop. Keep
                 // write retry behavior and the existing attempt budget intact.
-                if (isReadOperation && this.urls.length > 1 && this.config.multiProvider &&
+                if (isReadOperation && this.urls.length > 1 &&
                     this.multiProviderConfig.strategy !== "parallel-first") {
                     triedReadUrls.add(url);
                     url = this.selectProvider(triedReadUrls);
