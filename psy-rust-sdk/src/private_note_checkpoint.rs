@@ -377,6 +377,7 @@ mod tests {
             last_checkpoint_id: F::from_canonical_u64(142),
             event_index: F::ZERO,
             user_id: F::from_canonical_u64(sender_user_id),
+            events_hash: QHashOut::from_values(0, 0, 0, 0),
         }
     }
 
