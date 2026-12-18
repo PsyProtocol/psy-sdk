@@ -248,7 +248,7 @@ export async function claim(recipientWallet, tokenId, senderUserId) {
 }
 ```
 
-The sender checks the token contract ID, recipient’s Psy user ID, and amount in the token’s smallest unit, then calls `transfer`. After inclusion, the recipient calls `claim` on the same token contract with the original sender’s Psy user ID. Each function returns its own submission hash. If submission times out, check the original transaction and account state before retrying. See the [token ABI](psy-genesis/genesis_abi/PsyTokenContract.json).
+The sender checks the token contract ID, recipient’s Psy user ID, and amount in the token’s smallest unit, then calls `transfer`. After inclusion, the recipient calls `claim` on the same token contract with the original sender’s Psy user ID. Each function returns its own submission hash. If submission times out, check the original transaction and account state before retrying. See the [token ABI](psy-genesis/abi/PsyTokenContract.json).
 
 ### Run a transfer and claim on localhost
 
@@ -297,7 +297,7 @@ pnpm add @psy-protocol/contract-sdk@2.1.0
 
 ### Read user 0’s token balance without a signing key
 
-This example works with public RPC endpoints. Copy the [token ABI](psy-genesis/genesis_abi/PsyTokenContract.json) alongside the network configuration and save the code as `balance.mjs` in the same directory. Run `node balance.mjs` using Node.js 24.10. To inspect another account, change `userId`. For another token, use its deployed contract ID and matching ABI. The [genesis ABI manifest](psy-genesis/genesis_abi/abi_list.json) maps each precompiled contract to its ID and ABI file.
+This example works with public RPC endpoints. Copy the [token ABI](psy-genesis/abi/PsyTokenContract.json) alongside the network configuration and save the code as `balance.mjs` in the same directory. Run `node balance.mjs` using Node.js 24.10. To inspect another account, change `userId`. For another token, use its deployed contract ID and matching ABI. The `precompiles` list in [circuits.json](psy-genesis/circuits.json) maps each precompiled contract to its `contract_id` and `abi_file` under `psy-genesis/abi/<ContractName>.json`.
 
 ```js
 import { Contract } from "@psy-protocol/contract-sdk";
@@ -346,7 +346,7 @@ From the SDK repository root, this command reads the genesis token ABI and gener
 
 ```sh
 cd psy-ts-sdk/packages/contract-sdk
-pnpm exec tsx src/cli.ts -i ../../../psy-genesis/genesis_abi/PsyTokenContract.json -o ./generated
+pnpm exec tsx src/cli.ts -i ../../../psy-genesis/abi/PsyTokenContract.json -o ./generated
 ```
 
 The package’s `pnpm generate` shortcut instead reads `./abi/contract.abi.json`. Its basic demo imports the bindings from `generated`, uses its own network configuration, and performs registration and contract operations. Review the demo account and network before running `pnpm example:basic` from the `demo` directory. Use the read-only balance example above when all you need is a storage query. See the [generator CLI](psy-ts-sdk/packages/contract-sdk/src/cli.ts) and [basic demo source](psy-ts-sdk/packages/contract-sdk/demo/src/examples/basic-usage.ts).
