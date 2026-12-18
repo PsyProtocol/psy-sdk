@@ -69,7 +69,7 @@ export interface InternalStruct {
 export type StateMutability = "view" | "external";
 
 /** The set of primitive type names the compiler emits. */
-export type PrimitiveTypeName = "Felt" | "Bool" | "U32" | "Hash";
+export type PrimitiveTypeName = "Felt" | "Bool" | "U32" | "U64" | "U128" | "U256" | "Hash";
 
 /** Source-level map type family. */
 export type MapKind = "contract_hash_map" | "map" | "namespaced_map";

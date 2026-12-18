@@ -80,3 +80,39 @@ test("dynamic and generated bindings honor storage offsets and ABI word boundari
         });
     }
 });
+
+test("generates and executes PsyTokenContract bindings from psy-genesis/abi/PsyTokenContract.json", async (t) => {
+    const genesisAbiPath = path.resolve(__dirname, "../../../../../psy-genesis/abi/PsyTokenContract.json");
+    assert.equal(fs.existsSync(genesisAbiPath), true, `missing ${genesisAbiPath}`);
+
+    const dir = fs.mkdtempSync(path.join(__dirname, ".generated-genesis-"));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+    await new SDKGenerator(dir).generateFromAbiFile(genesisAbiPath);
+    execFileSync(process.execPath, [require.resolve("typescript/bin/tsc"), "-p", dir], { stdio: "inherit" });
+
+    const { PsyTokenContract } = require(path.join(dir, "PsyTokenContract.ts"));
+    const calls = [];
+    const provider = {
+        getContractState: async (_cp, _contract, _user, offsets) => offsets,
+        sendTransaction: async (_contract, method, args) => calls.push({ method, args }),
+    };
+    const signer = { provider, publicKey: "mock" };
+    const genesisAbi = JSON.parse(fs.readFileSync(genesisAbiPath, "utf8"));
+
+    for (const contract of [
+        new Contract(0, genesisAbi, signer, { checkpointId: 1, userId: 1 }),
+        new PsyTokenContract(1, 1, 0, signer),
+    ]) {
+        assert.equal(await contract.note_count, 8589934595n);
+        await contract.withdraw(1n, 0xabn, 0x100000002n, 0xcd00000003n, 42n);
+    }
+
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].method, "withdraw");
+    assert.equal(calls[0].args.length, 33);
+    assert.deepEqual(calls[0].args, calls[1].args);
+    assert.equal(calls[0].args[0], 1n);
+    assert.deepEqual(calls[0].args.slice(1, 9), [0xabn, 0n, 0n, 0n, 0n, 0n, 0n, 0n]);
+    assert.deepEqual(calls[0].args.slice(9, 17), [2n, 1n, 0n, 0n, 0n, 0n, 0n, 0n]);
+});

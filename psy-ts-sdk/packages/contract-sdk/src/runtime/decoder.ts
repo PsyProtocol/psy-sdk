@@ -178,6 +178,15 @@ export class RecursiveDecoder {
             if (index + 4 > rawFelts.length) throw new Error("Expected four felts for Hash");
             return rawFelts.slice(index, index + 4).map(BigInt);
         }
+        if (lowerType === "u64" || lowerType === "u128" || lowerType === "u256") {
+            const limbs = lowerType === "u64" ? 2 : lowerType === "u128" ? 4 : 8;
+            if (index + limbs > rawFelts.length) throw new Error(`Expected ${limbs} felts for ${typeStr}`);
+            let value = 0n;
+            for (let i = 0; i < limbs; i++) {
+                value |= BigInt(rawFelts[index + i]) << BigInt(i * 32);
+            }
+            return value;
+        }
 
         return BigInt(rawValue);
     }
@@ -215,6 +224,9 @@ export class RecursiveDecoder {
         }
         if (typeof type === "string") {
             if (type === "Hash") return 4;
+            if (type === "U64") return 2;
+            if (type === "U128") return 4;
+            if (type === "U256") return 8;
             const structDef = structs.get(type);
             return structDef ? this.structFeltSize(structDef, structs) : 1;
         }

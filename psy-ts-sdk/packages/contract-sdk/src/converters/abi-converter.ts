@@ -482,6 +482,9 @@ export class AbiConverter {
         this.typeRegistry.set("Felt", this.typeIdCounter++);
         this.typeRegistry.set("Bool", this.typeIdCounter++);
         this.typeRegistry.set("u32", this.typeIdCounter++);
+        this.typeRegistry.set("U64", this.typeIdCounter++);
+        this.typeRegistry.set("U128", this.typeIdCounter++);
+        this.typeRegistry.set("U256", this.typeIdCounter++);
         this.typeRegistry.set("Hash", this.typeIdCounter++);
         // note: Our contract does not have the address type
         this.typeRegistry.set("Address", this.typeIdCounter++);

@@ -151,7 +151,9 @@ const abiStructs = new globalThis.Map<string, InternalStruct>(
 
                 if (!varPos.children || varPos.children.length === 0) {
                     // Simple variable
-                    return `  get ${getterName}(): Promise<${BigInt(varPos.nth_size) === 4n ? "GHash" : "Felt"}> {
+                    const width = BigInt(varPos.nth_size);
+                    const returnType = width === 4n ? "GHash" : width > 1n ? `PsyFixedArray<Felt, ${width}>` : "Felt";
+                    return `  get ${getterName}(): Promise<${returnType}> {
     const proxy = this._stateProxies.get('${getterName}');
     return proxy;
   }`;
@@ -240,6 +242,12 @@ const abiStructs = new globalThis.Map<string, InternalStruct>(
           return 'unknown';
         case 'Hash':
           return 'GHash';
+        case 'U64':
+          return 'Felt | PsyFixedArray<Felt, 2>';
+        case 'U128':
+          return 'Felt | PsyFixedArray<Felt, 4>';
+        case 'U256':
+          return 'Felt | PsyFixedArray<Felt, 8>';
         case 'Bool':
         case 'bool':
           return 'boolean';

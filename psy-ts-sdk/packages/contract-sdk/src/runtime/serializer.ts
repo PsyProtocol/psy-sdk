@@ -2,11 +2,20 @@ import type { ArrayType, FieldPath, InternalStruct } from "../types/abi-format";
 
 type AbiType = string | ArrayType;
 
+function wideUintLimbCount(type: string): number {
+    if (type === "U64") return 2;
+    if (type === "U128") return 4;
+    if (type === "U256") return 8;
+    return 0;
+}
+
 function feltWidth(type: AbiType, structs: Map<string, InternalStruct>): number {
     if (typeof type === "object") return type.length * feltWidth(type.inner_type, structs);
     if (type === "Hash") return 4;
+    const wideLimbs = wideUintLimbCount(type);
+    if (wideLimbs > 0) return wideLimbs;
     const struct = structs.get(type);
-    return struct ? struct.fields.reduce((sum, field) => sum + (field.felt_size ?? feltWidth(field.type, structs)), 0) : 1;
+    return struct ? struct.fields.reduce((sum, field) => sum + (field.felt_size ?? feltWidth(field.type ?? "Felt", structs)), 0) : 1;
 }
 
 export function serializeStructFields(
@@ -15,7 +24,7 @@ export function serializeStructFields(
     return struct.fields.flatMap(field => {
         if (field.felt_size === 0) return [];
         if (value?.[field.name] === undefined) throw new Error(`Missing field ${path}.${field.name}`);
-        return serializeArg(value[field.name], field.type, structs, `${path}.${field.name}`);
+        return serializeArg(value[field.name], field.type ?? "Felt", structs, `${path}.${field.name}`);
     });
 }
 
@@ -41,6 +50,28 @@ export function serializeArg(
         }
         return felts;
     }
+    if (typeof type === "string") {
+        const wideLimbs = wideUintLimbCount(type);
+        if (wideLimbs > 0) {
+            if (Array.isArray(value)) {
+                if (value.length !== wideLimbs) {
+                    throw new Error(`Expected ${wideLimbs} elements for ${path}`);
+                }
+                return value.map((limb, i) => {
+                    const word = BigInt(limb);
+                    if (word < 0n || word > 0xffffffffn) {
+                        throw new Error(`Expected u32 limb at ${path}[${i}]`);
+                    }
+                    return word;
+                });
+            }
+            const integer = BigInt(value);
+            if (integer < 0n || integer >= (1n << BigInt(wideLimbs * 32))) {
+                throw new Error(`Expected ${type} integer in range for ${path}`);
+            }
+            return Array.from({ length: wideLimbs }, (_, i) => (integer >> BigInt(i * 32)) & 0xffffffffn);
+        }
+    }
     const struct = structs.get(type);
     if (struct) return serializeStructFields(value, struct, structs, path);
     if (Array.isArray(value)) throw new Error(`Expected one felt for ${path}`);
@@ -49,5 +80,5 @@ export function serializeArg(
 
 export function serializeArgs(args: any[], fields: FieldPath[], structs: Map<string, InternalStruct>): bigint[] {
     if (args.length !== fields.length) throw new Error(`Expected ${fields.length} arguments, got ${args.length}`);
-    return fields.flatMap((field, i) => serializeArg(args[i], field.type, structs, field.path[0]));
+    return fields.flatMap((field, i) => serializeArg(args[i], field.type ?? "Felt", structs, field.path[0]));
 }
