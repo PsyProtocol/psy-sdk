@@ -2805,7 +2805,7 @@ impl WasmRpcServer {
             serde_json::from_slice(&step.sign_witness).map_err(|e| {
                 JsError::new(&format!("Deserialize multisig sign witness: {}", e))
             })?;
-        witness.policies().map_err(|e| {
+        witness.policy().map_err(|e| {
             JsError::new(&format!("Invalid multisig sign witness: {}", e))
         })?;
 
