@@ -1,5 +1,8 @@
+import { PsyError } from "../core/errors";
+import { derivePublicKey } from "./identity";
+import { proveTraceJobs } from "../local-prover-rpc/jobs";
 import { WasmRpcServer, WasmPsyConfig, WasmPsyConfigBuilder, WasmConstants } from "./psy_prover";
-import { initWasmSync } from "./init";
+import { preloadProver } from "./init";
 import { PrivateKey, PublicKey, QHashOut, U8Bytes } from "../core";
 import {
     ContractCallArgs,
@@ -27,140 +30,114 @@ import {
     WalletKeyPair,
 } from "../local-prover-rpc/types";
 import { ZKPublicKeyInfo } from "../types";
-import { PsyJSON } from "../utils";
+import { PsyJSON } from "../utils/json";
 import { PsyNetworkConfig } from "../config";
 
-export { initWasmSync } from "./init";
+export { initWasmSync, preloadProver } from "./init";
 
 export class PsyWasmWebProverProvider implements IPsyUserProverProvider {
-    // Synchronous wasm server handle for backwards compat with wallet callers
-    // that read PsyWasmWebProverProvider.wasmServer directly. This field is null
-    // during the cold-boot window (before the Plonky2 circuit build resolves)
-    // and is populated by ensureWasmServer's promise. New code should use
-    // runWasmServerCall / ensureWasmServer instead.
-    public static wasmServer: WasmRpcServer | null = null;
-    private static wasmServerPromise: Promise<WasmRpcServer> | null = null;
-    private static wasmServerConfigJson: string | null = null;
-    private static wasmCallQueue: Promise<void> = Promise.resolve();
+    private readonly config: string;
+    readonly derivePublicKey = derivePublicKey;
+    private server?: Promise<WasmRpcServer>;
+    private queue = Promise.resolve();
+    private closing?: Promise<void>;
 
-    constructor(rpcConfigJson: PsyNetworkConfig) {
-        const json = PsyJSON.stringify(rpcConfigJson);
-        console.log(`WASM init with config: ${json}`);
-        void PsyWasmWebProverProvider.ensureWasmServer(json);
+    constructor(config: PsyNetworkConfig, private readonly remote?: import("../local-prover-rpc/remote").RemoteProofJobs) {
+        this.config = PsyJSON.stringify(config);
     }
 
-    static ensureWasmServer(rpcConfigJson: PsyNetworkConfig | string): Promise<WasmRpcServer> {
-        const json = typeof rpcConfigJson === "string" ? rpcConfigJson : PsyJSON.stringify(rpcConfigJson);
-        if (!this.wasmServerPromise) {
-            const now = new Date().getTime();
-            initWasmSync();
-            this.wasmServerPromise = Promise.resolve(new WasmRpcServer(json)).then((server) => {
-                console.log(`WASM initialized in ${(new Date().getTime() - now) / 1000} seconds`);
-                this.wasmServer = server;
-                return server;
-            });
-            this.wasmServerConfigJson = json;
-        } else if (this.wasmServerConfigJson !== json) {
-            console.warn(
-                "WASM RPC server is a singleton; ignoring a different config and reusing the existing server."
-            );
-        }
-
-        return this.wasmServerPromise;
+    /** Only the compiled module is shared. Each server owns a Rust WalletSession. */
+    private open(): Promise<WasmRpcServer> {
+        return this.server ??= preloadProver().then(() => new WasmRpcServer(this.config)).catch(error => {
+            this.server = undefined;
+            throw error;
+        });
     }
 
-    static runWasmServerCall<T>(callback: (server: WasmRpcServer) => T | Promise<T>): Promise<T> {
-        const run = async (): Promise<T> => {
-            if (!this.wasmServerPromise) {
-                throw new Error("WASM RPC server is not initialized");
+    ready(): Promise<void> {
+        return this.runWasmServerCall(() => undefined);
+    }
+
+    runWasmServerCall<T>(callback: (server: WasmRpcServer) => T | Promise<T>): Promise<T> {
+        if (this.closing) return Promise.reject(new PsyError("PROVIDER_DESTROYED", "Prover destroyed"));
+        // wasm-bindgen rejects reentrant mutable borrows of the same server.
+        const result = this.queue.then(async () => callback(await this.open())).catch(cause => {
+            if (cause instanceof PsyError) throw cause;
+            if (cause instanceof Error && cause.name === "TransactionRejected") {
+                throw new PsyError("TRANSACTION_REJECTED", cause.message, cause);
             }
-
-            const server = await this.wasmServerPromise;
-            return callback(server);
-        };
-
-        const result = this.wasmCallQueue.then(run, run);
-        this.wasmCallQueue = result.then(
-            () => undefined,
-            () => undefined,
-        );
+            throw new PsyError("PROVER_ERROR", cause instanceof Error ? cause.message : "WASM prover failed", cause);
+        });
+        this.queue = result.then(() => undefined, () => undefined);
         return result;
     }
 
-    static async runWasmServerConcurrentCall<T>(callback: (server: WasmRpcServer) => T | Promise<T>): Promise<T> {
-        return this.runWasmServerCall(callback);
+    destroy(): Promise<void> {
+        return this.closing ??= this.queue.then(async () => {
+            const server = await this.server?.catch(() => undefined);
+            this.server = undefined;
+            server?.free();
+        });
     }
 
     async execContractCall(pkHash: string, callData: ContractCallData): Promise<string> {
-        const now = new Date().getTime();
         const json = PsyJSON.stringify(callData);
-        const result = await PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        const result = await this.runWasmServerCall((server) =>
             server.exec_contract_call_json(pkHash, json)
         );
-        console.log(`execContractCall in ${(new Date().getTime() - now) / 1000} seconds`);
         return result;
     }
 
     async execContractCallWithTrace(pkHash: string, callData: ContractCallData): Promise<TxMetadata> {
-        const now = new Date().getTime();
         const json = PsyJSON.stringify(callData);
-        const result = await PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        const result = await this.runWasmServerCall((server) =>
             server.exec_contract_call_with_trace_json(pkHash, json)
         );
-        console.log(`execContractCallWithTrace in ${(new Date().getTime() - now) / 1000} seconds`);
         return PsyJSON.parse(result) as TxMetadata;
     }
 
     async claimBatch(pkHash: string, claims: ClaimBatchItem[]): Promise<string> {
-        const now = new Date().getTime();
         const json = PsyJSON.stringify(claims);
-        const result = await PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        const result = await this.runWasmServerCall((server) =>
             server.exec_claim_batch_json(pkHash, json)
         );
-        console.log(`claimBatch in ${(new Date().getTime() - now) / 1000} seconds`);
         return result;
     }
 
     async claimBatchWithTrace(pkHash: string, claims: ClaimBatchItem[]): Promise<TxMetadata> {
-        const now = new Date().getTime();
         const json = PsyJSON.stringify(claims);
-        const result = await PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        const result = await this.runWasmServerCall((server) =>
             server.batch_claim_with_trace_json(pkHash, json)
         );
-        console.log(`claimBatchWithTrace in ${(new Date().getTime() - now) / 1000} seconds`);
         return PsyJSON.parse(result) as TxMetadata;
     }
 
     async generateBatchClaimTxTrace(pkHash: string, claims: ClaimBatchItem[]): Promise<GeneratedTxTraceJson> {
-        const now = new Date().getTime();
         const json = PsyJSON.stringify(claims);
-        const result = await PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        const result = await this.runWasmServerCall((server) =>
             server.generate_batch_claim_tx_trace_json(pkHash, json)
         );
-        console.log(`generateBatchClaimTxTrace in ${(new Date().getTime() - now) / 1000} seconds`);
         return PsyJSON.parse(result) as GeneratedTxTraceJson;
     }
 
     async proveTxTrace(pkHash: string, trace: string | GeneratedTxTraceJson): Promise<string> {
         const envelope = typeof trace === "string" ? trace : PsyJSON.stringify(trace);
-        return PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        return this.runWasmServerCall((server) =>
             server.prove_tx_trace_json(pkHash, envelope)
         );
     }
 
     async batchClaim(pkHash: string, claims: ClaimBatchItem[]): Promise<string> {
-        const now = new Date().getTime();
         const json = PsyJSON.stringify(claims);
-        const result = await PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        const result = await this.runWasmServerCall((server) =>
             server.batch_claim_json(pkHash, json)
         );
-        console.log(`batchClaim in ${(new Date().getTime() - now) / 1000} seconds`);
         return result;
     }
 
     async prepareRewardClaim(pkHash: string, request: PrepareRewardClaimRequest): Promise<RewardClaimPreparation> {
         const requestJson = PsyJSON.stringify(request);
-        const result = await PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        const result = await this.runWasmServerCall((server) =>
             server.prepare_reward_claim_json(pkHash, requestJson)
         );
         return PsyJSON.parse(result) as RewardClaimPreparation;
@@ -168,7 +145,7 @@ export class PsyWasmWebProverProvider implements IPsyUserProverProvider {
 
     async confirmRewardClaim(l1RpcUrl: string, prepared: PreparedRewardClaim, txHash: string): Promise<RewardClaimConfirmation> {
         const preparedJson = PsyJSON.stringify(prepared);
-        const result = await PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        const result = await this.runWasmServerCall((server) =>
             server.confirm_reward_claim_json(l1RpcUrl, preparedJson, txHash)
         );
         return PsyJSON.parse(result) as RewardClaimConfirmation;
@@ -176,64 +153,52 @@ export class PsyWasmWebProverProvider implements IPsyUserProverProvider {
 
     // Local proving operations
     async startSession(pkHash: PublicKey): Promise<string> {
-        return PsyWasmWebProverProvider.runWasmServerCall((server) => server.start_session(pkHash));
+        return this.runWasmServerCall((server) => server.start_session(pkHash));
     }
 
     async proveContractCall(pkHash: PublicKey, contractCallArg: ContractCallArgs): Promise<string> {
-        const now = new Date().getTime();
         const json = PsyJSON.stringify(contractCallArg);
-        const result = await PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        const result = await this.runWasmServerCall((server) =>
             server.prove_contract_call_json(pkHash, json)
         );
-        console.log(`proveContractCall in ${(new Date().getTime() - now) / 1000} seconds`);
         return result;
     }
 
     async proveContractCalls(pkHash: PublicKey, contractCallArgs: ContractCallArgs[]): Promise<string> {
-        const now = new Date().getTime();
         const json = PsyJSON.stringify(contractCallArgs);
-        const result = await PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        const result = await this.runWasmServerCall((server) =>
             server.prove_contract_calls_json(pkHash, json)
         );
-        console.log(`proveContractCalls in ${(new Date().getTime() - now) / 1000} seconds`);
         return result;
     }
 
     async signAndSubmit(pkHash: PublicKey, signData?: SignData): Promise<string> {
-        const now = new Date().getTime();
         const signDataJson = signData ? PsyJSON.stringify(signData) : null;
-        const result = await PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        const result = await this.runWasmServerCall((server) =>
             server.sign_and_submit(pkHash, signDataJson)
         );
-        console.log(`signAndSubmit in ${(new Date().getTime() - now) / 1000} seconds`);
         return result;
     }
 
     async generateTxTrace(pkHash: PublicKey, callData: ContractCallData): Promise<GeneratedTxTraceJson> {
-        const now = new Date().getTime();
         const json = PsyJSON.stringify(callData);
-        const result = await PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        const result = await this.runWasmServerCall((server) =>
             server.generate_tx_trace_json(pkHash, json)
         );
-        console.log(`generateTxTrace in ${(new Date().getTime() - now) / 1000} seconds`);
         return PsyJSON.parse(result) as GeneratedTxTraceJson;
     }
     async simulateContractCall(pkHash: PublicKey, callData: ContractCallData): Promise<SimulatedTxJson> {
-        const now = new Date().getTime();
         const json = PsyJSON.stringify(callData);
-        const result = await PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        const result = await this.runWasmServerCall((server) =>
             server.simulate_contract_call_json(pkHash, json)
         );
-        console.log(`simulateContractCall in ${(new Date().getTime() - now) / 1000} seconds`);
         return PsyJSON.parse(result) as SimulatedTxJson;
     }
     async callView(pkHash: PublicKey, callData: ViewCallData): Promise<ViewCallResult> {
-        const now = new Date().getTime();
         const json = PsyJSON.stringify(callData);
-        const result = await PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        const result = await this.runWasmServerCall((server) =>
             server.call_view_json(pkHash, json)
         );
-        console.log(`callView in ${(new Date().getTime() - now) / 1000} seconds`);
         return PsyJSON.parse(result) as ViewCallResult;
     }
     // ================================
@@ -242,7 +207,7 @@ export class PsyWasmWebProverProvider implements IPsyUserProverProvider {
 
     async proveUpsStart(pkHash: PublicKey, envelopeJson: string | GeneratedTxTraceJson): Promise<any> {
         const envelope = typeof envelopeJson === "string" ? envelopeJson : PsyJSON.stringify(envelopeJson);
-        return PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        return this.runWasmServerCall((server) =>
             server.prove_ups_start_json(pkHash, envelope)
         ) as Promise<any>;
     }
@@ -254,31 +219,33 @@ export class PsyWasmWebProverProvider implements IPsyUserProverProvider {
         proofs?: Uint8Array[],
     ): Promise<TraceStepProgressJson> {
         const envelope = typeof envelopeJson === "string" ? envelopeJson : PsyJSON.stringify(envelopeJson);
-        const result = await PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        const result = await this.runWasmServerCall((server) =>
             server.prove_trace_step_json(pkHash, envelope, stateBlob, proofs)
         ) as any;
-        if (result?.error) throw new Error(String(result.error));
+        if (result?.error) throw new PsyError("PROVER_ERROR", String(result.error));
         return result as TraceStepProgressJson;
     }
 
     async prepareTraceProofSchedule(envelopeJson: string | GeneratedTxTraceJson): Promise<TraceProofScheduleJson> {
+        if (this.remote?.prepareTraceProofSchedule) return this.remote.prepareTraceProofSchedule(envelopeJson);
         const envelope = typeof envelopeJson === "string" ? envelopeJson : PsyJSON.stringify(envelopeJson);
-        return PsyWasmWebProverProvider.runWasmServerConcurrentCall((server) =>
+        return this.runWasmServerCall((server) =>
             server.prepare_trace_proof_schedule_json(envelope)
         );
     }
 
     async getTraceProofJobStepIndices(envelopeJson: string | GeneratedTxTraceJson): Promise<TraceProofJobStepIndices> {
         const envelope = typeof envelopeJson === "string" ? envelopeJson : PsyJSON.stringify(envelopeJson);
-        const raw = await PsyWasmWebProverProvider.runWasmServerConcurrentCall((server) =>
+        const raw = await this.runWasmServerCall((server) =>
             server.trace_proof_job_step_indices_json(envelope)
         );
         return PsyJSON.parse(raw) as TraceProofJobStepIndices;
     }
 
     async proveUpsStartJob(pkHash: PublicKey, envelopeJson: string | GeneratedTxTraceJson): Promise<TraceProofJobOutputJson> {
+        if (this.remote?.proveUpsStartJob) return this.remote.proveUpsStartJob(pkHash, envelopeJson);
         const envelope = typeof envelopeJson === "string" ? envelopeJson : PsyJSON.stringify(envelopeJson);
-        return PsyWasmWebProverProvider.runWasmServerConcurrentCall((server) =>
+        return this.runWasmServerCall((server) =>
             server.prove_ups_start_job_json(pkHash, envelope)
         );
     }
@@ -289,22 +256,24 @@ export class PsyWasmWebProverProvider implements IPsyUserProverProvider {
         scheduleJson: TraceProofScheduleJson,
         stepIndex: number,
     ): Promise<TraceProofJobOutputJson> {
+        if (this.remote) return this.remote.proveCfcJobWithScheduleStep(pkHash, envelopeJson, scheduleJson, stepIndex);
         const envelope = typeof envelopeJson === "string" ? envelopeJson : PsyJSON.stringify(envelopeJson);
-        return PsyWasmWebProverProvider.runWasmServerConcurrentCall((server) =>
+        return this.runWasmServerCall((server) =>
             server.prove_cfc_job_with_schedule_step_json(pkHash, envelope, scheduleJson, stepIndex)
         );
     }
 
     async proveExternalProofJob(envelopeJson: string | GeneratedTxTraceJson, stepIndex: number): Promise<TraceProofJobOutputJson> {
+        if (this.remote) return this.remote.proveExternalProofJob(envelopeJson, stepIndex);
         const envelope = typeof envelopeJson === "string" ? envelopeJson : PsyJSON.stringify(envelopeJson);
-        return PsyWasmWebProverProvider.runWasmServerConcurrentCall((server) =>
+        return this.runWasmServerCall((server) =>
             server.prove_external_proof_job_json(envelope, stepIndex)
         );
     }
 
     async proveZkSignJob(pkHash: PublicKey, envelopeJson: string | GeneratedTxTraceJson): Promise<TraceProofJobOutputJson> {
         const envelope = typeof envelopeJson === "string" ? envelopeJson : PsyJSON.stringify(envelopeJson);
-        return PsyWasmWebProverProvider.runWasmServerConcurrentCall((server) =>
+        return this.runWasmServerCall((server) =>
             server.prove_zksign_job_json(pkHash, envelope)
         );
     }
@@ -316,69 +285,24 @@ export class PsyWasmWebProverProvider implements IPsyUserProverProvider {
         outputJsons: TraceProofJobOutputJson[],
     ): Promise<TraceProofJobOutputJson> {
         const envelope = typeof envelopeJson === "string" ? envelopeJson : PsyJSON.stringify(envelopeJson);
-        return PsyWasmWebProverProvider.runWasmServerConcurrentCall((server) =>
+        return this.runWasmServerCall((server) =>
             server.prove_endcap_job_from_output_jsons_json(pkHash, envelope, scheduleJson, outputJsons)
         );
     }
 
     async submitEndcapJob(envelopeJson: string | GeneratedTxTraceJson, endcapOutputJson: TraceProofJobOutputJson): Promise<TraceProofJobOutputJson> {
         const envelope = typeof envelopeJson === "string" ? envelopeJson : PsyJSON.stringify(envelopeJson);
-        return PsyWasmWebProverProvider.runWasmServerConcurrentCall((server) =>
+        return this.runWasmServerCall((server) =>
             server.submit_endcap_job_json(envelope, endcapOutputJson)
         );
     }
 
     async proveTraceJobsConcurrent(pkHash: PublicKey, envelopeJson: string | GeneratedTxTraceJson): Promise<TraceProofConcurrentResult> {
         const envelope = typeof envelopeJson === "string" ? envelopeJson : PsyJSON.stringify(envelopeJson);
-        const startedAt = Date.now();
-        const logPrefix = "[trace-concurrent]";
-        const timedJob = async <T>(name: string, job: () => Promise<T>): Promise<T> => {
-            const jobStartedAt = Date.now();
-            console.info(`${logPrefix}[${name}] start`);
-            try {
-                const result = await job();
-                console.info(`${logPrefix}[${name}] end`, {
-                    durationMs: Date.now() - jobStartedAt,
-                });
-                return result;
-            } catch (error) {
-                console.warn(`${logPrefix}[${name}] failed`, {
-                    durationMs: Date.now() - jobStartedAt,
-                    error,
-                });
-                throw error;
-            }
-        };
-
-        const zkSignPromise = timedJob("zksign", () => this.proveZkSignJob(pkHash, envelope));
-        const schedulePromise = timedJob("schedule", () => this.prepareTraceProofSchedule(envelope));
-        const indicesPromise = timedJob("indices", () => this.getTraceProofJobStepIndices(envelope));
-        const upsStartPromise = timedJob("ups_start", () => this.proveUpsStartJob(pkHash, envelope));
-
-        const [scheduleJson, indices] = await Promise.all([schedulePromise, indicesPromise]);
-        const firstWaveOutputJsons = await Promise.all([
-            zkSignPromise,
-            upsStartPromise,
-            ...indices.cfc_step_indices.map((stepIndex) =>
-                timedJob(`cfc:${stepIndex}`, () => this.proveCfcJobWithScheduleStep(pkHash, envelope, scheduleJson, stepIndex))
-            ),
-            ...indices.external_step_indices.map((stepIndex) =>
-                timedJob(`external:${stepIndex}`, () => this.proveExternalProofJob(envelope, stepIndex))
-            ),
-        ]);
-        const endcapOutputJson = await timedJob("endcap", () =>
-            this.proveEndcapJobFromOutputJsons(pkHash, envelope, scheduleJson, firstWaveOutputJsons)
-        );
-        const submitOutputJson = await timedJob("submit", () => this.submitEndcapJob(envelope, endcapOutputJson));
-        console.info(`${logPrefix}[all] end`, {
-            durationMs: Date.now() - startedAt,
-        });
-        return {
-            scheduleJson,
-            firstWaveOutputJsons,
-            endcapOutputJson,
-            submitOutputJson,
-        };
+        const trace = typeof envelopeJson === "string" ? JSON.parse(envelopeJson) : envelopeJson;
+        const result = await proveTraceJobs(this, pkHash, envelope, trace.tx_hash);
+        const submitOutputJson = await this.submitEndcapJob(envelope, result.endcapOutputJson);
+        return { ...result, submitOutputJson };
     }
 
     async proveEndCapProof(
@@ -390,7 +314,7 @@ export class PsyWasmWebProverProvider implements IPsyUserProverProvider {
         signatureProof: Uint8Array,
     ): Promise<any> {
         const envelope = typeof envelopeJson === "string" ? envelopeJson : PsyJSON.stringify(envelopeJson);
-        return PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        return this.runWasmServerCall((server) =>
             server.prove_end_cap_proof_json(
                 pkHash,
                 envelope,
@@ -413,7 +337,7 @@ export class PsyWasmWebProverProvider implements IPsyUserProverProvider {
         externalProof: Uint8Array,
     ): Promise<any> {
         const envelope = typeof envelopeJson === "string" ? envelopeJson : PsyJSON.stringify(envelopeJson);
-        return PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        return this.runWasmServerCall((server) =>
             server.insert_external_proof_json(
                 pkHash,
                 envelope,
@@ -432,7 +356,7 @@ export class PsyWasmWebProverProvider implements IPsyUserProverProvider {
         endCapProof: Uint8Array,
     ): Promise<string> {
         const envelope = typeof envelopeJson === "string" ? envelopeJson : PsyJSON.stringify(envelopeJson);
-        return PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        return this.runWasmServerCall((server) =>
             server.submit_end_cap_json(envelope, endCapProof)
         );
     }
@@ -445,7 +369,7 @@ export class PsyWasmWebProverProvider implements IPsyUserProverProvider {
     ): Promise<Uint8Array> {
         const env = envelopeJson ? (typeof envelopeJson === 'string' ? envelopeJson : PsyJSON.stringify(envelopeJson)) : undefined;
         const hdr = currentHeader ? (typeof currentHeader === 'string' ? currentHeader : PsyJSON.stringify(currentHeader)) : undefined;
-        return PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        return this.runWasmServerCall((server) =>
             server.sign_sighash_json(pkHash, sighashJson, env, hdr)
         ) as Promise<Uint8Array>;
     }
@@ -455,7 +379,7 @@ export class PsyWasmWebProverProvider implements IPsyUserProverProvider {
         currentHeader: unknown,
     ): Promise<string> {
         const envelope = typeof envelopeJson === "string" ? envelopeJson : PsyJSON.stringify(envelopeJson);
-        return PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        return this.runWasmServerCall((server) =>
             server.compute_sighash_from_envelope_json(envelope, PsyJSON.stringify(currentHeader))
         );
     }
@@ -464,71 +388,65 @@ export class PsyWasmWebProverProvider implements IPsyUserProverProvider {
 
     // User operations
     async registerUser(privateKey: PrivateKey, signType: SignType, fingerprint?: string): Promise<PublicKey> {
-        return PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        return this.runWasmServerCall((server) =>
             server.register_user(privateKey.toString(), signType, fingerprint)
         );
     }
 
     async addUser(privateKey: PrivateKey, signType: SignType, fingerprint?: string): Promise<PublicKey> {
-        return PsyWasmWebProverProvider.runWasmServerCall((server) =>
-            server.add_user(privateKey.toString(), signType, fingerprint)
-        );
+        return this.runWasmServerCall(server => server.add_user(privateKey, signType, fingerprint));
     }
 
     // External EIP-191 personal_sign signer (browser / MetaMask flow).
     // Hex inputs accept an optional `0x` prefix (enforced by the WASM adapter);
     // the SDK forwards them verbatim and performs no cryptography itself.
     async ethPersonalRegistrationChallenge(selectedEvmAddressHex: string): Promise<string> {
-        return PsyWasmWebProverProvider.runWasmServerCall(() =>
+        return this.runWasmServerCall(() =>
             WasmRpcServer.eth_personal_registration_challenge(selectedEvmAddressHex)
         );
     }
 
     async registerExternalEthPersonalUser(selectedEvmAddressHex: string, recoveryMessageHex32: string, signatureHex65: string): Promise<PublicKey> {
-        return PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        return this.runWasmServerCall((server) =>
             server.register_external_eth_personal_user(selectedEvmAddressHex, recoveryMessageHex32, signatureHex65)
         );
     }
 
     async injectEthPersonalSignature(expectedPkHash: PublicKey, selectedEvmAddressHex: string, messageHex32: string, signatureHex65: string): Promise<PublicKey> {
-        return PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        return this.runWasmServerCall((server) =>
             server.inject_eth_personal_signature(expectedPkHash, selectedEvmAddressHex, messageHex32, signatureHex65)
         );
     }
 
     async getZKPublicKey(privateKey: PrivateKey): Promise<ZKPublicKeyInfo> {
-        const json = await PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        const json = await this.runWasmServerCall((server) =>
             server.get_zk_public_key_json(privateKey.toString())
         );
         return PsyJSON.parse(json);
     }
 
     async getRandomKeypair(): Promise<WalletKeyPair> {
-        const json = await PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        const json = await this.runWasmServerCall((server) =>
             server.get_random_keypair_json()
         );
         return PsyJSON.parse(json);
     }
 
     // Contract deployment
-    async deployContract(deployer: bigint, circuitDefs: DPNFunctionCircuitDefinition[]): Promise<string> {
-        const json = PsyJSON.stringify(circuitDefs);
-        return PsyWasmWebProverProvider.runWasmServerCall((server) =>
-            server.deploy_contract_json(deployer, json)
-        );
-    }
-
     async getDeployContractCmd(
         deployer: bigint,
         circuitDefs: DPNFunctionCircuitDefinition[],
         abi: unknown
     ): Promise<QBCDeployContractV2> {
-        if (abi == null) {
-            throw new Error("Contract ABI is required to build a layout-aware deploy command");
+        const state = (abi as { contract?: { state?: unknown } } | null)?.contract?.state;
+        if (!Array.isArray(state) || !circuitDefs.length) {
+            throw new PsyError("INVALID_ARGUMENT", "Deployment requires compiled circuits and a contract ABI");
         }
+        // The local layout prover rejects empty layouts after building the circuits.
+        if (!state.length) throw new PsyError("UNSUPPORTED_OPERATION", "Local deployment requires at least one storage field");
         const json = PsyJSON.stringify(circuitDefs);
         const abiJson = PsyJSON.stringify(abi);
-        const resultJson = await PsyWasmWebProverProvider.runWasmServerCall((server) =>
+        const resultJson = await this.runWasmServerCall((server) =>
             server.get_layout_aware_deploy_contract_cmd_json(deployer, json, abiJson)
         );
         return PsyJSON.parse(resultJson);
@@ -536,11 +454,11 @@ export class PsyWasmWebProverProvider implements IPsyUserProverProvider {
 
     // Utility methods
     async ping(message: string): Promise<string> {
-        return PsyWasmWebProverProvider.runWasmServerCall((server) => server.ping(message));
+        return this.runWasmServerCall((server) => server.ping(message));
     }
 
     async getResult(id: QHashOut): Promise<U8Bytes> {
-        return PsyWasmWebProverProvider.runWasmServerCall((server) => server.get_result(id.toString()));
+        return this.runWasmServerCall((server) => server.get_result(id.toString()));
     }
 }
 
@@ -659,32 +577,32 @@ export class PsyWasmConfigBuilderProvider {
 
     static build(): WasmPsyConfig {
         if (!this.wasmPsyConfigBuilder)
-            throw new Error("WasmPsyConfigBuilder not initialized");
+            throw new PsyError("INVALID_ARGUMENT", "WasmPsyConfigBuilder not initialized");
         this.wasmPsyConfig = this.wasmPsyConfigBuilder.build();
         return this.wasmPsyConfig!;
     }
 
     static useNetwork(network: string): void {
         if (!this.wasmPsyConfig)
-            throw new Error("WasmPsyConfig not built yet. Call build() first.");
+            throw new PsyError("INVALID_ARGUMENT", "WasmPsyConfig not built yet. Call build() first.");
         this.wasmPsyConfig.useNetwork(network);
     }
 
     static getCurrentNetwork(): string {
         if (!this.wasmPsyConfig)
-            throw new Error("WasmPsyConfig not built yet. Call build() first.");
+            throw new PsyError("INVALID_ARGUMENT", "WasmPsyConfig not built yet. Call build() first.");
         return this.wasmPsyConfig.getCurrentNetwork();
     }
 
     static listNetworks(): string[] {
         if (!this.wasmPsyConfig)
-            throw new Error("WasmPsyConfig not built yet. Call build() first.");
+            throw new PsyError("INVALID_ARGUMENT", "WasmPsyConfig not built yet. Call build() first.");
         return this.wasmPsyConfig.listNetworks();
     }
 
     static getNetworkJson(network: string): string {
         if (!this.wasmPsyConfig)
-            throw new Error("WasmPsyConfig not built yet. Call build() first.");
+            throw new PsyError("INVALID_ARGUMENT", "WasmPsyConfig not built yet. Call build() first.");
         return this.wasmPsyConfig.getNetworkJson(network);
     }
 }

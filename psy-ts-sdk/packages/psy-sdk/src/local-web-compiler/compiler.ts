@@ -1,7 +1,8 @@
-import { initSync, compile_source, compile_project, interpret_source, interpret_project } from "./psy_compiler";
-import { wasmBinary } from "./wasm-binary";
+import init, { initSync, compile_source, compile_project, interpret_source, interpret_project } from "./psy_compiler";
+import { wasmInitializer } from "../wasm/loader";
+import * as source from "./generated/wasm-binary";
 import type { DPNFunctionCircuitDefinition } from "../local-prover-rpc/types";
-import { PsyJSON } from "../utils";
+import { PsyJSON } from "../utils/json";
 
 export interface PsyCompileResult {
     success: boolean;
@@ -82,14 +83,8 @@ export interface PsyInterpretRequest {
     };
 }
 
-let initialized = false;
-
-function ensureInit(): void {
-    if (!initialized) {
-        initSync({ module: wasmBinary });
-        initialized = true;
-    }
-}
+const { initialize: ensureInit, preload: preloadCompiler } = wasmInitializer(source, init, initSync);
+export { preloadCompiler };
 
 /**
  * Compile a single PSY source file in-browser.

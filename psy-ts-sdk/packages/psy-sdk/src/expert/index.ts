@@ -4,4 +4,5 @@ export * from "../realm-edge-rpc";
 export * from "../local-prover-rpc";
 export * from "../local-web-prover";
 export * from "../local-web-compiler";
-export * from "../rpc-provider";
+export * from "../rpc";
+export { PsyProvider } from "../wallet/provider";

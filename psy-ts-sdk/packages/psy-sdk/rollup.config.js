@@ -1,11 +1,16 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { compressWasm } from './scripts/brotli-cache.mjs';
 import resolve from '@rollup/plugin-node-resolve';
 import commonjs from '@rollup/plugin-commonjs';
 import typescript from '@rollup/plugin-typescript';
 
+const wasmBrotliQuality = process.env.PSY_WASM_BROTLI_FAST === '1' ? 4 : undefined;
+
 const input = {
     index: 'src/index.ts',
     'expert/index': 'src/expert/index.ts',
-    'local-web-prover/index': 'src/local-web-prover/index.ts',
+    'rpc/index': 'src/rpc/index.ts',
+    'wallet/index': 'src/wallet/index.ts',
     'local-web-compiler/index': 'src/local-web-compiler/index.ts',
     'local-web-compiler/compiler': 'src/local-web-compiler/compiler.ts',
     // Keep raw wasm-bindgen entry as explicit Rollup input so exports like
@@ -41,6 +46,23 @@ export default {
         }
     ],
     plugins: [
+        {
+            name: 'psy-package-assets',
+            async buildStart() {
+                // Runtime files use .mjs/.cjs. Resolve shared .d.ts files as CommonJS
+                // so NodeNext supports extensionless declarations and CJS consumers.
+                this.emitFile({ type: 'asset', fileName: 'package.json', source: '{"type":"commonjs"}\n' });
+                await Promise.all(['prover', 'compiler'].map(async kind => {
+                    const dir = `local-web-${kind}/generated`;
+                    const fileName = `${dir}/psy_${kind}_bg.wasm`;
+                    if (!existsSync(`src/${fileName}`)) return;
+                    const source = readFileSync(`src/${fileName}`);
+                    this.emitFile({ type: 'asset', fileName, source });
+                    const compressed = await compressWasm('.cache/psy-wasm', kind, source, wasmBrotliQuality);
+                    this.emitFile({ type: 'asset', fileName: fileName + '.br', source: compressed });
+                }));
+            }
+        },
         resolve({
             extensions: ['.ts', '.js'],
             moduleDirectories: ['node_modules'],

@@ -26,7 +26,7 @@ export interface PsyNetworkConfig {
         deploy_contract_fee: number;
         guta_fee: number;
     };
-    genesis?: PsyGenesisConfig;
+    genesis?: PsyGenesisConfig | Record<string, never>;
     wallet?: PsyWalletConfig;
     whitelist?: PsyWhitelistConfig;
 }

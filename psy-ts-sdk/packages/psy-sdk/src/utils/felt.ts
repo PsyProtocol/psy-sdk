@@ -1,4 +1,5 @@
-import { hexToU8Array, hexToU8ArrayReversed, u8ArrayToHex } from "doge-sdk";
+import { PsyError } from "../core/errors";
+import { hexToU8Array, u8ArrayToHex } from "./byteView";
 import { IHashOut, hashOutToHex } from "poseidon-goldilocks-lite";
 import { cryptoRandomBytes } from "./random";
 import { SCNumberLike } from "../core";
@@ -18,8 +19,12 @@ function cryptoRandomHashOutHex(): string {
 function hashOutHex(hashOut: IHashOut): string {
     return reverseHexBytes(hashOutToHex(hashOut).substring(2));
 }
+function decodeHex(hex: string) {
+    if (!/^[0-9a-f]*$/i.test(hex) || hex.length % 2) throw new PsyError("INVALID_ARGUMENT", "Expected even-length hexadecimal data");
+    return hexToU8Array(hex);
+}
 function hash256ToHashOut224(hashHex: string): IHashOut {
-    const base = new BigUint64Array(hexToU8Array(hashHex).buffer);
+    const base = new BigUint64Array(decodeHex(hashHex).buffer);
     return [
         base[0] & BigInt("0x00FFFFFFFFFFFFFF"),
         base[1] & BigInt("0x00FFFFFFFFFFFFFF"),
@@ -48,7 +53,7 @@ function bytes33ToPublicKeyFelts(bytes: Uint8Array): bigint[] {
 }
 
 function reverseHexBytes(hex: string): string {
-    return u8ArrayToHex(hexToU8ArrayReversed(hex));
+    return u8ArrayToHex(decodeHex(hex).reverse());
 }
 function trimTrailingZeroes(hex: string): string {
     let i = hex.length - 1;

@@ -305,6 +305,11 @@ export class WasmRpcServer {
     trace_proof_job_step_indices_json(envelope_json: string): string;
 }
 
+/**
+ * Derive an identity without constructing the network-bound proving session.
+ */
+export function deriveBuiltinPublicKeyHash(private_key: string, sign_type: string, fingerprint?: string | null): string;
+
 export function getSignatureCircuits(): string;
 
 export function init_logging(): void;
@@ -319,6 +324,7 @@ export interface InitOutput {
     readonly __wbg_wasmpsyconfig_free: (a: number, b: number) => void;
     readonly __wbg_wasmpsyconfigbuilder_free: (a: number, b: number) => void;
     readonly __wbg_wasmrpcserver_free: (a: number, b: number) => void;
+    readonly deriveBuiltinPublicKeyHash: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly getSignatureCircuits: () => [number, number];
     readonly init_logging: () => void;
     readonly main: () => void;
@@ -413,10 +419,10 @@ export interface InitOutput {
     readonly intounderlyingbytesource_type: (a: number) => number;
     readonly intounderlyingsource_cancel: (a: number) => void;
     readonly intounderlyingsource_pull: (a: number, b: any) => any;
-    readonly wasm_bindgen__convert__closures_____invoke__h11fd450893c8c010: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen__convert__closures_____invoke__ha751a5b7543a62e7: (a: number, b: number, c: any, d: any) => void;
-    readonly wasm_bindgen__convert__closures_____invoke__h8821317937b5484c: (a: number, b: number, c: any) => void;
-    readonly wasm_bindgen__convert__closures_____invoke__hb9f616d140bef12e: (a: number, b: number) => void;
+    readonly wasm_bindgen__convert__closures_____invoke__h3184d676c8140e7c: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen__convert__closures_____invoke__h11b1e78f2a1afd6b: (a: number, b: number, c: any, d: any) => void;
+    readonly wasm_bindgen__convert__closures_____invoke__h71b9b0d47abbcca2: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen__convert__closures_____invoke__he29d1141ed64f997: (a: number, b: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_exn_store: (a: number) => void;

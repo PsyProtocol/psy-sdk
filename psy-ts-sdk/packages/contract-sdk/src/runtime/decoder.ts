@@ -1,4 +1,6 @@
-// Felt type is used implicitly via any/BigInt
+import { PsyError } from "@psy-protocol/psy-sdk/rpc";
+import type { FieldPath, InternalStruct } from "../types/abi-format";
+import { feltWidth, wideUintLimbs } from "./serializer";
 
 export class RecursiveDecoder {
     private decoders: Map<string, (data: any) => any> = new Map();
@@ -80,168 +82,69 @@ export class RecursiveDecoder {
         });
     }
 
-    /**
-     * Decode return values using ABI return type paths.
-     * Reconstructs structs/arrays from flat felt arrays using return_type_flat_paths.
-     *
-     * @param rawFelts - Raw felt array from contract execution result
-     * @param returnTypePaths - Flat paths describing the return type structure
-     * @param structs - Known struct definitions for type resolution
-     */
     decodeReturnType(
         rawFelts: any[],
-        returnTypePaths: { path: string[]; type?: string | any; typeId: number }[] | undefined,
-        structs: Map<string, { name: string; fields: any[] }>
+        paths: FieldPath[] | undefined,
+        structs: Map<string, InternalStruct>
     ): any {
-        if (!returnTypePaths || returnTypePaths.length === 0) {
-            // No type info: fall back to basic decoding
-            return this.decodeReturnValue(rawFelts);
-        }
+        if (!paths?.length) return this.decodeReturnValue(rawFelts);
+        if (paths.length === 1) return this.decodeField(paths[0].type, 0, rawFelts, structs);
 
-        // Check if the return type is a single primitive (1 path, 1 felt)
-        if (returnTypePaths.length === 1) {
-            const path = returnTypePaths[0];
-            return this.decodeField(path, 0, rawFelts, structs);
-        }
-
-        // Multiple top-level return paths represent a named tuple/result object.
-        // Do not infer this from field names: numeric field names are legal and
-        // arrays are represented by a single top-level path with an Array type.
-        const isNamedTuple = returnTypePaths.every(p => p.path.length === 1);
-
-        if (isNamedTuple) {
-            // Reconstruct named return object from fields
-            const result: any = {};
+        // Numeric output names are valid tuple keys. Arrays have one top-level path.
+        if (paths.every(p => p.path.length === 1)) {
+            const result: Record<string, unknown> = {};
             let offset = 0;
-            returnTypePaths.forEach((pathInfo) => {
-                const fieldName = pathInfo.path[pathInfo.path.length - 1];
-                result[fieldName] = this.decodeField(pathInfo, offset, rawFelts, structs);
-                offset += this.typeFeltSize(pathInfo.type, structs);
-            });
+            for (const { path, type } of paths) {
+                result[path[0]] = this.decodeField(type, offset, rawFelts, structs);
+                offset += feltWidth(type, structs);
+            }
             return result;
         }
-
-        // Otherwise treat as array
-        return rawFelts.map((felt, index) => {
-            if (index < returnTypePaths.length) {
-                return this.decodeField(returnTypePaths[index], index, rawFelts, structs);
-            }
-            return BigInt(felt);
-        });
+        return rawFelts.map((felt, i) =>
+            i < paths.length ? this.decodeField(paths[i].type, i, rawFelts, structs) : BigInt(felt)
+        );
     }
 
     private decodeField(
-        pathInfo: { path: string[]; type?: string | any; typeId: number },
+        type: FieldPath["type"],
         index: number,
         rawFelts: any[],
-        structs: Map<string, { name: string; fields: any[] }>
+        structs: Map<string, InternalStruct>
     ): any {
-        const rawValue = rawFelts[index] ?? BigInt(0);
-        const typeName = pathInfo.type;
-
-        // Handle array types: type is { type: "Array", inner_type, length }
-        if (typeof typeName === "object" && typeName !== null) {
-            // Array type: decode each element
-            if (typeName.type === "Array") {
-                const innerType = typeName.inner_type;
-                const stride = this.typeFeltSize(innerType, structs);
-                return Array.from({ length: typeName.length }, (_, i) =>
-                    this.decodeField({ ...pathInfo, type: innerType, path: [...pathInfo.path, String(i)] },
-                        index + i * stride, rawFelts, structs)
-                );
+        if (type === undefined) throw new PsyError("BAD_DATA", "Missing ABI field type");
+        if (typeof type === "object") {
+            const stride = feltWidth(type.inner_type, structs);
+            return Array.from({ length: type.length }, (_, i) =>
+                this.decodeField(type.inner_type, index + i * stride, rawFelts, structs)
+            );
+        }
+        const struct = structs.get(type);
+        if (struct) {
+            const result: Record<string, unknown> = {};
+            for (const field of struct.fields) {
+                if (field.felt_size === 0) continue;
+                result[field.name] = this.decodeField(field.type, index, rawFelts, structs);
+                index += field.felt_size ?? feltWidth(field.type, structs);
             }
-            // Unknown object type: fall through to BigInt
-            return BigInt(rawValue);
+            return result;
         }
 
-        // typeName is a string from here on
-        const typeStr = typeName as string;
-
-        // Check if it's a known struct type
-        const structDef = structs.get(typeStr);
-        if (structDef) {
-            return this.decodeStruct(structDef, index, rawFelts, structs, pathInfo.path);
-        }
-
-        // Use the type name for decoding
-        const decoder = this.decoders.get(typeStr);
-        if (decoder) {
-            return decoder(rawValue);
-        }
-
-        // Check type name for primitive type hints
-        const lowerType = typeStr.toLowerCase();
-        if (lowerType === "bool") {
-            return BigInt(rawValue) !== 0n;
-        }
-        if (lowerType === "hash") {
-            if (index + 4 > rawFelts.length) throw new Error("Expected four felts for Hash");
+        const value = rawFelts[index] ?? 0n;
+        const decoder = this.decoders.get(type);
+        if (decoder) return decoder(value);
+        if (type.toLowerCase() === "bool") return BigInt(value) !== 0n;
+        if (type.toLowerCase() === "hash") {
+            if (index + 4 > rawFelts.length) throw new PsyError("BAD_DATA", "Expected four felts for Hash");
             return rawFelts.slice(index, index + 4).map(BigInt);
         }
-        if (lowerType === "u64" || lowerType === "u128" || lowerType === "u256") {
-            const limbs = lowerType === "u64" ? 2 : lowerType === "u128" ? 4 : 8;
-            if (index + limbs > rawFelts.length) throw new Error(`Expected ${limbs} felts for ${typeStr}`);
-            let value = 0n;
-            for (let i = 0; i < limbs; i++) {
-                value |= BigInt(rawFelts[index + i]) << BigInt(i * 32);
+        const limbs = wideUintLimbs(type);
+        if (limbs) {
+            const words = rawFelts.slice(index, index + limbs).map(BigInt);
+            if (words.length !== limbs || words.some(word => word < 0n || word > 0xffffffffn)) {
+                throw new PsyError("BAD_DATA", `Expected ${limbs} u32 limbs for ${type}`);
             }
-            return value;
+            return words.reduceRight((acc, word) => (acc << 32n) | word, 0n);
         }
-
-        return BigInt(rawValue);
-    }
-
-    private decodeStruct(
-        structDef: { name: string; fields: any[] },
-        startIndex: number,
-        rawFelts: any[],
-        structs: Map<string, { name: string; fields: any[] }>,
-        path: string[]
-    ): any {
-        const result: any = {};
-        let offset = startIndex;
-        for (const field of structDef.fields) {
-            if (field.felt_size === 0) continue;
-            const fieldPath = [...path, field.name];
-            result[field.name] = this.decodeField(
-                { path: fieldPath, type: field.type, typeId: field.typeId },
-                offset,
-                rawFelts,
-                structs
-            );
-            offset += this.typeFeltSize(field.type, structs, field.felt_size);
-        }
-        return result;
-    }
-
-    private typeFeltSize(
-        type: string | any | undefined,
-        structs: Map<string, { name: string; fields: any[] }>,
-        explicitSize?: number
-    ): number {
-        if (typeof explicitSize === "number" && Number.isFinite(explicitSize) && explicitSize >= 0) {
-            return explicitSize;
-        }
-        if (typeof type === "string") {
-            if (type === "Hash") return 4;
-            if (type === "U64") return 2;
-            if (type === "U128") return 4;
-            if (type === "U256") return 8;
-            const structDef = structs.get(type);
-            return structDef ? this.structFeltSize(structDef, structs) : 1;
-        }
-        if (type && typeof type === "object" && type.type === "Array") {
-            const length = typeof type.length === "number" ? type.length : 0;
-            const innerSize = this.typeFeltSize(type.inner_type, structs);
-            return Math.max(0, length) * innerSize;
-        }
-        return 1;
-    }
-
-    private structFeltSize(
-        structDef: { name: string; fields: any[] },
-        structs: Map<string, { name: string; fields: any[] }>
-    ): number {
-        return structDef.fields.reduce((sum, field) => sum + this.typeFeltSize(field.type, structs, field.felt_size), 0);
+        return BigInt(value);
     }
 }

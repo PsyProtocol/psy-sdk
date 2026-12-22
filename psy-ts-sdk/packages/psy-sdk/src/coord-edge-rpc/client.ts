@@ -1,8 +1,9 @@
+import { PsyError } from "../core/errors";
+import { createProviders, forwardCommands, readMethods, requireProvider } from "../rpc/routing";
 import { CoordinatorEdgeRPCCommand, ICoordinatorEdgeRpcProvider } from "./types";
 
 import { QHashOut, MerkleProofCore, Felt } from "../core";
-import { IHTTPClient } from "../http";
-import { Provider, ClientConfig, RpcConfig } from "../provider";
+import { Provider, RpcConfig, ClientConfig } from "../rpc/provider";
 import {
     CheckpointSyncInfo,
     ContractCodeDefinition,
@@ -20,89 +21,12 @@ import {
  * Enhanced implementation of the Coordinator Edge RPC Provider with caching, retry logic, and multi-provider support
  */
 export class CoordinatorEdgeRpcProvider extends Provider implements ICoordinatorEdgeRpcProvider {
-    // Read-only methods that can be cached
-    private readonly readOnlyMethods = new Set<string>([
-        CoordinatorEdgeRPCCommand.GetUserId,
-        CoordinatorEdgeRPCCommand.GetLatestCheckpointId,
-        CoordinatorEdgeRPCCommand.GetCheckpointSyncInfo,
-        CoordinatorEdgeRPCCommand.GetContractLeafData,
-        CoordinatorEdgeRPCCommand.GetContractLeafDataF,
-        CoordinatorEdgeRPCCommand.GetCheckpointLeafData,
-        CoordinatorEdgeRPCCommand.GetCheckpointLeafDataF,
-        CoordinatorEdgeRPCCommand.GetContractCodeDefinition,
-        CoordinatorEdgeRPCCommand.GetContractCodeDefinitionF,
-        CoordinatorEdgeRPCCommand.GetLatestBlockState,
-        CoordinatorEdgeRPCCommand.GetBlockState,
-        CoordinatorEdgeRPCCommand.GetBlockStateF,
-        CoordinatorEdgeRPCCommand.GetUserRegistrationTreeRoot,
-        CoordinatorEdgeRPCCommand.GetUserRegistrationTreeRootF,
-        CoordinatorEdgeRPCCommand.GetUserRegistrationTreeLeafHash,
-        CoordinatorEdgeRPCCommand.GetUserRegistrationTreeLeafHashF,
-        CoordinatorEdgeRPCCommand.GetUserRegistrationTreeMerkleProof,
-        CoordinatorEdgeRPCCommand.GetUserRegistrationTreeMerkleProofF,
-        CoordinatorEdgeRPCCommand.GetUserTreeRoot,
-        CoordinatorEdgeRPCCommand.GetUserTreeRootF,
-        CoordinatorEdgeRPCCommand.GetUserSubTreeMerkleProof,
-        CoordinatorEdgeRPCCommand.GetUserTopTreeMerkleProof,
-        CoordinatorEdgeRPCCommand.GetUserTopTreeCapRoot,
-        CoordinatorEdgeRPCCommand.GetUserLatestTopTreeCapRoot,
-        CoordinatorEdgeRPCCommand.GetContractFunctionTreeRoot,
-        CoordinatorEdgeRPCCommand.GetContractFunctionTreeRootF,
-        CoordinatorEdgeRPCCommand.GetContractFunctionTreeLeafHash,
-        CoordinatorEdgeRPCCommand.GetContractFunctionTreeLeafHashF,
-        CoordinatorEdgeRPCCommand.GetContractFunctionTreeMerkleProof,
-        CoordinatorEdgeRPCCommand.GetContractFunctionTreeMerkleProofF,
-        CoordinatorEdgeRPCCommand.GetContractTreeRoot,
-        CoordinatorEdgeRPCCommand.GetContractTreeRootF,
-        CoordinatorEdgeRPCCommand.GetContractTreeLeafHash,
-        CoordinatorEdgeRPCCommand.GetContractTreeLeafHashF,
-        CoordinatorEdgeRPCCommand.GetContractTreeMerkleProof,
-        CoordinatorEdgeRPCCommand.GetContractTreeMerkleProofF,
-        CoordinatorEdgeRPCCommand.GetDepositTreeRoot,
-        CoordinatorEdgeRPCCommand.GetDepositTreeRootF,
-        CoordinatorEdgeRPCCommand.GetDepositTreeLeafHash,
-        CoordinatorEdgeRPCCommand.GetDepositTreeLeafHashF,
-        CoordinatorEdgeRPCCommand.GetDepositTreeMerkleProof,
-        CoordinatorEdgeRPCCommand.GetDepositTreeMerkleProofF,
-        CoordinatorEdgeRPCCommand.GetWithdrawalTreeRoot,
-        CoordinatorEdgeRPCCommand.GetWithdrawalTreeRootF,
-        CoordinatorEdgeRPCCommand.GetWithdrawalTreeLeafHash,
-        CoordinatorEdgeRPCCommand.GetWithdrawalTreeLeafHashF,
-        CoordinatorEdgeRPCCommand.GetWithdrawalTreeMerkleProof,
-        CoordinatorEdgeRPCCommand.GetWithdrawalTreeMerkleProofF,
-        CoordinatorEdgeRPCCommand.GetLatestCheckpointTreeRoot,
-        CoordinatorEdgeRPCCommand.GetCheckpointTreeRoot,
-        CoordinatorEdgeRPCCommand.GetCheckpointTreeRootF,
-        CoordinatorEdgeRPCCommand.GetCheckpointTreeLeafHash,
-        CoordinatorEdgeRPCCommand.GetCheckpointTreeLeafHashF,
-        CoordinatorEdgeRPCCommand.GetCheckpointTreeMerkleProof,
-        CoordinatorEdgeRPCCommand.GetCheckpointTreeMerkleProofF,
-        CoordinatorEdgeRPCCommand.GetCheckpointGlobalStateRoots,
-        CoordinatorEdgeRPCCommand.GetCheckpointSyncInfoCompact,
-        CoordinatorEdgeRPCCommand.LatestCheckpoint,
-        CoordinatorEdgeRPCCommand.GetUserLeafData,
-        CoordinatorEdgeRPCCommand.GetUserTreeMerkleProof,
-        CoordinatorEdgeRPCCommand.GetUserTreeMerkleProofF,
-    ]);
+    private readonly readOnlyMethods = readMethods(CoordinatorEdgeRPCCommand, CoordinatorEdgeRPCCommand.LatestCheckpoint);
 
-    constructor(
-        urlOrUrls: string | string[],
-        configOrHttpClient?: ClientConfig | IHTTPClient,
-        httpClient?: IHTTPClient
-    ) {
-        super(urlOrUrls, configOrHttpClient, httpClient);
-    }
-
-    /**
-     * Get read-only methods for caching
-     */
     protected getReadOnlyMethods(): Set<string> {
         return this.readOnlyMethods;
     }
 
-    /**
-     * Get health check method
-     */
     protected getHealthCheckMethod(): string {
         return CoordinatorEdgeRPCCommand.GetLatestCheckpointId;
     }
@@ -124,7 +48,7 @@ export class CoordinatorEdgeRpcProvider extends Provider implements ICoordinator
     async getUserId(publicKey: QHashOut): Promise<number> {
         const result = await this.rpc<number[]>(CoordinatorEdgeRPCCommand.GetUserId, { public_key: publicKey, start_user_id: 0, count: 64 });
         if (result.length === 0) {
-            throw new Error("No user ID found for the given public key");
+            throw new PsyError("USER_NOT_REGISTERED", "No user ID found for the given public key");
         }
         return result[0];
     }
@@ -223,8 +147,8 @@ export class CoordinatorEdgeRpcProvider extends Provider implements ICoordinator
      * Get latest block state
      * @returns block state
      */
-    async getLatestBlockState(): Promise<PsyBlockState> {
-        return this.rpc<PsyBlockState>(CoordinatorEdgeRPCCommand.GetLatestBlockState, []);
+    async getLatestBlockState(signal?: AbortSignal): Promise<PsyBlockState> {
+        return this.rpc<PsyBlockState>(CoordinatorEdgeRPCCommand.GetLatestBlockState, [], "1", "2.0", undefined, signal);
     }
 
     /**
@@ -584,246 +508,24 @@ export class CoordinatorEdgeRpcProvider extends Provider implements ICoordinator
     }
 }
 export class MultiCoordinatorRpcProvider implements ICoordinatorEdgeRpcProvider {
-    rpcs: Map<number, ICoordinatorEdgeRpcProvider>;
-    constructor(coordinatorRpcConfigs: RpcConfig[]) {
-        this.rpcs = new Map<number, ICoordinatorEdgeRpcProvider>();
-        for (const coordinatorRpcConfig of coordinatorRpcConfigs) {
-            this.rpcs.set(coordinatorRpcConfig.id, new CoordinatorEdgeRpcProvider(coordinatorRpcConfig.rpc_url));
-        }
+    destroy(): void {
+        for (const client of this.rpcs.values()) client.destroy();
+    }
+
+    readonly rpcs: Map<number, CoordinatorEdgeRpcProvider>;
+    constructor(coordinatorRpcConfigs: RpcConfig[], options?: ClientConfig) {
+        this.rpcs = createProviders(coordinatorRpcConfigs, CoordinatorEdgeRpcProvider, options);
     }
 
     getCurrentCoordinatorId(): number {
-        return 0;
-    }
-    registerUser(pubKey: ZKPublicKeyInfo): Promise<string> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.registerUser(pubKey);
-    }
-    getUserId(publicKey: QHashOut): Promise<number> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getUserId(publicKey);
-    }
-    deployContract(contract: QBCDeployContractV2, signal?: AbortSignal): Promise<string> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.deployContract(contract, signal);
-    }
-    getLatestCheckpointId(): Promise<number> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getLatestCheckpointId();
-    }
-    buildBlock(): Promise<string> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.buildBlock();
-    }
-    getCheckpointSyncInfo(checkpointId: Felt): Promise<CheckpointSyncInfo> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getCheckpointSyncInfo(checkpointId);
-    }
-    getContractLeafData(checkpointId: Felt, contractId: Felt): Promise<PsyContractLeaf> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getContractLeafData(checkpointId, contractId);
-    }
-    getContractLeafDataF(checkpointId: Felt, contractId: Felt): Promise<PsyContractLeaf> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getContractLeafDataF(checkpointId, contractId);
-    }
-    getCheckpointLeafData(checkpointId: Felt): Promise<PsyCheckpointLeaf> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getCheckpointLeafData(checkpointId);
-    }
-    getCheckpointLeafDataF(checkpointId: Felt): Promise<PsyCheckpointLeaf> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getCheckpointLeafDataF(checkpointId);
-    }
-    getContractCodeDefinition(contractId: Felt): Promise<ContractCodeDefinition> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getContractCodeDefinition(contractId);
-    }
-    getContractCodeDefinitionF(contractId: Felt): Promise<ContractCodeDefinition> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getContractCodeDefinitionF(contractId);
-    }
-    getLatestBlockState(): Promise<PsyBlockState> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getLatestBlockState();
-    }
-    getBlockState(checkpointId: Felt): Promise<PsyBlockState> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getBlockState(checkpointId);
-    }
-    getBlockStateF(checkpointId: Felt): Promise<PsyBlockState> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getBlockStateF(checkpointId);
-    }
-    getUserRegistrationTreeRoot(checkpointId: Felt): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getUserRegistrationTreeRoot(checkpointId);
-    }
-    getUserRegistrationTreeRootF(checkpointId: Felt): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getUserRegistrationTreeRootF(checkpointId);
-    }
-    getUserRegistrationTreeLeafHash(checkpointId: Felt, leafIndex: number): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getUserRegistrationTreeLeafHash(checkpointId, leafIndex);
-    }
-    getUserRegistrationTreeLeafHashF(checkpointId: Felt, leafIndex: bigint): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getUserRegistrationTreeLeafHashF(checkpointId, leafIndex);
-    }
-    getUserRegistrationTreeMerkleProof(checkpointId: Felt, leafIndex: number): Promise<MerkleProofCore<QHashOut>> {
-        return this.rpcs
-            .get(this.getCurrentCoordinatorId())!
-            .getUserRegistrationTreeMerkleProof(checkpointId, leafIndex);
-    }
-    getUserRegistrationTreeMerkleProofF(checkpointId: Felt, leafIndex: bigint): Promise<MerkleProofCore<QHashOut>> {
-        return this.rpcs
-            .get(this.getCurrentCoordinatorId())!
-            .getUserRegistrationTreeMerkleProofF(checkpointId, leafIndex);
-    }
-    getUserTreeRoot(checkpointId: Felt): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getUserTreeRoot(checkpointId);
-    }
-    getUserTreeRootF(checkpointId: Felt): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getUserTreeRootF(checkpointId);
-    }
-    getUserSubTreeMerkleProof(
-        checkpointId: Felt,
-        rootLevel: number,
-        leafLevel: number,
-        leafIndex: number
-    ): Promise<MerkleProofCore<QHashOut>> {
-        return this.rpcs
-            .get(this.getCurrentCoordinatorId())!
-            .getUserSubTreeMerkleProof(checkpointId, rootLevel, leafLevel, leafIndex);
-    }
-    getUserTopTreeMerkleProof(
-        checkpointId: Felt,
-        leafLevel: number,
-        leafIndex: number
-    ): Promise<MerkleProofCore<QHashOut>> {
-        return this.rpcs
-            .get(this.getCurrentCoordinatorId())!
-            .getUserTopTreeMerkleProof(checkpointId, leafLevel, leafIndex);
-    }
-    getUserTopTreeCapRoot(checkpointId: Felt, capLevel: number, capIndex: number): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getUserTopTreeCapRoot(checkpointId, capLevel, capIndex);
-    }
-    getUserLatestTopTreeCapRoot(capLevel: number, capIndex: number): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getUserLatestTopTreeCapRoot(capLevel, capIndex);
-    }
-    getContractFunctionTreeRoot(checkpointId: Felt, contractId: Felt): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getContractFunctionTreeRoot(checkpointId, contractId);
-    }
-    getContractFunctionTreeRootF(checkpointId: Felt, contractId: Felt): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getContractFunctionTreeRootF(checkpointId, contractId);
-    }
-    getContractFunctionTreeLeafHash(checkpointId: Felt, contractId: Felt, functionId: number): Promise<QHashOut> {
-        return this.rpcs
-            .get(this.getCurrentCoordinatorId())!
-            .getContractFunctionTreeLeafHash(checkpointId, contractId, functionId);
-    }
-    getContractFunctionTreeLeafHashF(checkpointId: Felt, contractId: Felt, functionId: bigint): Promise<QHashOut> {
-        return this.rpcs
-            .get(this.getCurrentCoordinatorId())!
-            .getContractFunctionTreeLeafHashF(checkpointId, contractId, functionId);
-    }
-    getContractFunctionTreeMerkleProof(
-        checkpointId: Felt,
-        contractId: Felt,
-        functionId: number
-    ): Promise<MerkleProofCore<QHashOut>> {
-        return this.rpcs
-            .get(this.getCurrentCoordinatorId())!
-            .getContractFunctionTreeMerkleProof(checkpointId, contractId, functionId);
-    }
-    getContractFunctionTreeMerkleProofF(
-        checkpointId: Felt,
-        contractId: Felt,
-        functionId: bigint
-    ): Promise<MerkleProofCore<QHashOut>> {
-        return this.rpcs
-            .get(this.getCurrentCoordinatorId())!
-            .getContractFunctionTreeMerkleProofF(checkpointId, contractId, functionId);
-    }
-    getContractTreeRoot(checkpointId: Felt): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getContractTreeRoot(checkpointId);
-    }
-    getContractTreeRootF(checkpointId: Felt): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getContractTreeRootF(checkpointId);
-    }
-    getContractTreeLeafHash(checkpointId: Felt, contractId: Felt): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getContractTreeLeafHash(checkpointId, contractId);
-    }
-    getContractTreeLeafHashF(checkpointId: Felt, contractId: Felt): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getContractTreeLeafHashF(checkpointId, contractId);
-    }
-    getContractTreeMerkleProof(checkpointId: Felt, contractId: Felt): Promise<MerkleProofCore<QHashOut>> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getContractTreeMerkleProof(checkpointId, contractId);
-    }
-    getContractTreeMerkleProofF(checkpointId: Felt, contractId: Felt): Promise<MerkleProofCore<QHashOut>> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getContractTreeMerkleProofF(checkpointId, contractId);
-    }
-    getDepositTreeRoot(checkpointId: Felt): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getDepositTreeRoot(checkpointId);
-    }
-    getDepositTreeRootF(checkpointId: Felt): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getDepositTreeRootF(checkpointId);
-    }
-    getDepositTreeLeafHash(checkpointId: Felt, depositId: number): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getDepositTreeLeafHash(checkpointId, depositId);
-    }
-    getDepositTreeLeafHashF(checkpointId: Felt, depositId: bigint): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getDepositTreeLeafHashF(checkpointId, depositId);
-    }
-    getDepositTreeMerkleProof(checkpointId: Felt, depositId: number): Promise<MerkleProofCore<QHashOut>> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getDepositTreeMerkleProof(checkpointId, depositId);
-    }
-    getDepositTreeMerkleProofF(checkpointId: Felt, depositId: bigint): Promise<MerkleProofCore<QHashOut>> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getDepositTreeMerkleProofF(checkpointId, depositId);
-    }
-    getWithdrawalTreeRoot(checkpointId: Felt): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getWithdrawalTreeRoot(checkpointId);
-    }
-    getWithdrawalTreeRootF(checkpointId: Felt): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getWithdrawalTreeRootF(checkpointId);
-    }
-    getWithdrawalTreeLeafHash(checkpointId: Felt, withdrawalId: number): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getWithdrawalTreeLeafHash(checkpointId, withdrawalId);
-    }
-    getWithdrawalTreeLeafHashF(checkpointId: Felt, withdrawalId: bigint): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getWithdrawalTreeLeafHashF(checkpointId, withdrawalId);
-    }
-    getWithdrawalTreeMerkleProof(checkpointId: Felt, withdrawalId: number): Promise<MerkleProofCore<QHashOut>> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getWithdrawalTreeMerkleProof(checkpointId, withdrawalId);
-    }
-    getWithdrawalTreeMerkleProofF(checkpointId: Felt, withdrawalId: bigint): Promise<MerkleProofCore<QHashOut>> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getWithdrawalTreeMerkleProofF(checkpointId, withdrawalId);
-    }
-    getLatestCheckpointTreeRoot(): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getLatestCheckpointTreeRoot();
-    }
-    getCheckpointTreeRoot(checkpointId: Felt): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getCheckpointTreeRoot(checkpointId);
-    }
-    getCheckpointTreeRootF(checkpointId: Felt): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getCheckpointTreeRootF(checkpointId);
-    }
-    getCheckpointTreeLeafHash(checkpointId: Felt, leafCheckpointId: Felt): Promise<QHashOut> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getCheckpointTreeLeafHash(checkpointId, leafCheckpointId);
-    }
-    getCheckpointTreeLeafHashF(checkpointId: Felt, leafCheckpointId: Felt): Promise<QHashOut> {
-        return this.rpcs
-            .get(this.getCurrentCoordinatorId())!
-            .getCheckpointTreeLeafHashF(checkpointId, leafCheckpointId);
-    }
-    getCheckpointTreeMerkleProof(checkpointId: Felt, leafCheckpointId: Felt): Promise<MerkleProofCore<QHashOut>> {
-        return this.rpcs
-            .get(this.getCurrentCoordinatorId())!
-            .getCheckpointTreeMerkleProof(checkpointId, leafCheckpointId);
-    }
-    getCheckpointTreeMerkleProofF(checkpointId: Felt, leafCheckpointId: Felt): Promise<MerkleProofCore<QHashOut>> {
-        return this.rpcs
-            .get(this.getCurrentCoordinatorId())!
-            .getCheckpointTreeMerkleProofF(checkpointId, leafCheckpointId);
-    }
-    getCheckpointGlobalStateRoots(checkpointId: Felt): Promise<PsyCheckpointGlobalStateRoots> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getCheckpointGlobalStateRoots(checkpointId);
-    }
-    getCheckpointSyncInfoCompact(checkpointId: Felt): Promise<PsyCheckpointSyncInfoCompact> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getCheckpointSyncInfoCompact(checkpointId);
-    }
-    latestCheckpoint(): Promise<number> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.latestCheckpoint();
-    }
-    getUserLeafData(checkpointId: Felt, userId: Felt): Promise<PsyUserLeaf> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getUserLeafData(checkpointId, userId);
-    }
-    getUserTreeMerkleProof(checkpointId: Felt, userId: Felt): Promise<MerkleProofCore<QHashOut>> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getUserTreeMerkleProof(checkpointId, userId);
-    }
-    getUserTreeMerkleProofF(checkpointId: Felt, userId: Felt): Promise<MerkleProofCore<QHashOut>> {
-        return this.rpcs.get(this.getCurrentCoordinatorId())!.getUserTreeMerkleProofF(checkpointId, userId);
+        return this.rpcs.has(0) ? 0 : this.rpcs.keys().next().value ?? 0;
     }
 }
+
+export interface MultiCoordinatorRpcProvider extends ICoordinatorEdgeRpcProvider {}
+
+forwardCommands<MultiCoordinatorRpcProvider, ICoordinatorEdgeRpcProvider>(
+    MultiCoordinatorRpcProvider.prototype,
+    CoordinatorEdgeRPCCommand,
+    router => requireProvider(router.rpcs, router.getCurrentCoordinatorId())
+);

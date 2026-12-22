@@ -1,12 +1,12 @@
+import { PsyError } from "@psy-protocol/psy-sdk/rpc";
 import { keccak256, toBeHex, zeroPadValue } from "ethers";
 import { Felt, IContractStateReader } from "./types";
 import { IMerkleProxyHelper, wrapMerkleProxyHelperBasicSimplifier } from "./proxy";
 
 export function createMerkleHelper(
     provider: IContractStateReader,
-    checkpointId: Felt,
     contractId: Felt,
-    userId: Felt
+    context: () => Promise<[Felt, Felt]>
 ): IMerkleProxyHelper {
     const baseHelper: IMerkleProxyHelper = {
         add: (a: any, b: any) => BigInt(a) + BigInt(b),
@@ -19,11 +19,16 @@ export function createMerkleHelper(
         },
         getHashFelt: async (index: any) => {
             const offset = calculateOffset(index);
+            const [checkpointId, userId] = await context();
             const data = await provider.getContractState(checkpointId, contractId, userId, [offset]);
-            return data[0] || BigInt(0);
+            if (!Array.isArray(data) || data.length !== 1 ||
+                !(typeof data[0] === "bigint" || Number.isSafeInteger(data[0]))) {
+                throw new PsyError("BAD_DATA", `Expected one storage word at offset ${offset}`);
+            }
+            return data[0];
         },
         setHashFelt: async (_index: any, _value: any) => {
-            throw new Error("Direct state writes not supported");
+            throw new PsyError("INVALID_ARGUMENT", "Direct state writes not supported");
         },
         resolveFelt: (value: any) => BigInt(value),
     };

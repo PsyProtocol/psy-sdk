@@ -1,15 +1,10 @@
 {
   "extends": "../../../tsconfig.json",
   "compilerOptions": {
-    "target": "ES2020",
-    "lib": ["ES2020"],
-    "rootDir": "./src",
-    "outDir": "./dist",
     "paths": {
-      "@generated": ["../generated"],
-      "@generated/*": ["../generated/*"]
+      "@psy-protocol/psy-sdk": ["packages/psy-sdk/dist"],
+      "@psy-protocol/psy-sdk/*": ["packages/psy-sdk/dist/*"]
     }
   },
-  "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist"]
+  "include": ["src/**/*"]
 }

@@ -1,3 +1,4 @@
+import { PsyError } from "@psy-protocol/psy-sdk/rpc";
 export interface IMerkleProxyHelper {
     add: (a: any, b: any) => any;
     mul: (a: any, b: any) => any;
@@ -32,7 +33,23 @@ const arrayVariableProxy = {
             return target.position.array_length;
         }
 
+        // A nested array used to be a flat row promise. Defer that read until awaited.
+        if (prop === "then") {
+            if (target.position.name !== "[]") return undefined;
+            return (resolve: (value: unknown) => void, reject: (reason: unknown) => void) => {
+                const width = BigInt(target.position.array_length) * BigInt(target.position.nth_size);
+                target.row ??= readRow(target.helper, target.newOffsetIndex, width).catch(error => {
+                    target.row = undefined;
+                    throw error;
+                });
+                return target.row.then(resolve, reject);
+            };
+        }
+
         const index = BigInt(prop);
+        if (index < 0n || index >= BigInt(target.position.array_length)) {
+            throw new PsyError("INVALID_ARGUMENT", `Array index ${index} out of bounds for length ${target.position.array_length}`);
+        }
         const elementOffset = target.helper.mul(target.position.nth_size, index);
         const elementBaseOffset = target.helper.add(target.newOffsetIndex, elementOffset);
 
@@ -44,7 +61,8 @@ const structVariableProxy = {
     get(target: any, prop: any) {
         const child = target.position.children.find((x: any) => x.name === prop);
         if (!child) {
-            throw new Error(`Unknown property: ${prop}`);
+            if (prop === "then") return undefined;
+            throw new PsyError("INVALID_ARGUMENT", `Unknown property: ${prop}`);
         }
 
         return createVariableProxy(target.helper, child, target.newOffsetIndex);
@@ -55,22 +73,7 @@ export function isPrimitiveVariable(position: IFlatVariablePosition): boolean {
     return position.children.length === 0;
 }
 
-function primitiveWidth(position: IFlatVariablePosition): bigint {
-    if (typeof position.nth_size === "bigint") {
-        return position.nth_size > 0n ? position.nth_size : 1n;
-    }
-    return position.nth_size > 0 ? BigInt(position.nth_size) : 1n;
-}
-
-function readPrimitiveValue(
-    helper: IMerkleProxyHelper,
-    position: IFlatVariablePosition,
-    baseIndex: any
-): any {
-    const width = primitiveWidth(position);
-    if (width === 1n) {
-        return helper.getHashFelt(baseIndex);
-    }
+async function readRow(helper: IMerkleProxyHelper, baseIndex: any, width: bigint) {
     return Promise.all(
         Array.from({ length: Number(width) }, (_, i) =>
             helper.getHashFelt(helper.add(baseIndex, BigInt(i)))
@@ -89,7 +92,8 @@ export function createVariableProxy(
 ): any {
     const newOffsetIndex = helper.add(baseIndex, position.offset);
     if (isPrimitiveVariable(position)) {
-        return readPrimitiveValue(helper, position, newOffsetIndex);
+        const width = BigInt(position.nth_size);
+        return width <= 1n ? helper.getHashFelt(newOffsetIndex) : readRow(helper, newOffsetIndex, width);
     }
 
     if (isArrayVariable(position)) {

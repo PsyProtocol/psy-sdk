@@ -1,21 +1,20 @@
+import { PsyError } from "@psy-protocol/psy-sdk/rpc";
 import type { ArrayType, FieldPath, InternalStruct } from "../types/abi-format";
 
 type AbiType = string | ArrayType;
 
-function wideUintLimbCount(type: string): number {
-    if (type === "U64") return 2;
-    if (type === "U128") return 4;
-    if (type === "U256") return 8;
-    return 0;
+export function wideUintLimbs(type: string): number {
+    return type === "U64" ? 2 : type === "U128" ? 4 : type === "U256" ? 8 : 0;
 }
 
-function feltWidth(type: AbiType, structs: Map<string, InternalStruct>): number {
+export function feltWidth(type: AbiType | undefined, structs: Map<string, InternalStruct>): number {
+    if (type === undefined) throw new PsyError("INVALID_ARGUMENT", "Missing ABI field type");
     if (typeof type === "object") return type.length * feltWidth(type.inner_type, structs);
     if (type === "Hash") return 4;
-    const wideLimbs = wideUintLimbCount(type);
-    if (wideLimbs > 0) return wideLimbs;
+    const limbs = wideUintLimbs(type);
+    if (limbs) return limbs;
     const struct = structs.get(type);
-    return struct ? struct.fields.reduce((sum, field) => sum + (field.felt_size ?? feltWidth(field.type ?? "Felt", structs)), 0) : 1;
+    return struct ? struct.fields.reduce((sum, field) => sum + (field.felt_size ?? feltWidth(field.type, structs)), 0) : 1;
 }
 
 export function serializeStructFields(
@@ -23,26 +22,47 @@ export function serializeStructFields(
 ): bigint[] {
     return struct.fields.flatMap(field => {
         if (field.felt_size === 0) return [];
-        if (value?.[field.name] === undefined) throw new Error(`Missing field ${path}.${field.name}`);
-        return serializeArg(value[field.name], field.type ?? "Felt", structs, `${path}.${field.name}`);
+        if (value?.[field.name] === undefined) throw new PsyError("INVALID_ARGUMENT", `Missing field ${path}.${field.name}`);
+        return serializeArg(value[field.name], field.type, structs, `${path}.${field.name}`);
     });
 }
 
+function toWord(value: unknown, path: string): bigint {
+    if (typeof value === "bigint") return value;
+    if (typeof value === "number" && Number.isSafeInteger(value)) return BigInt(value);
+    if (typeof value === "boolean") return value ? 1n : 0n;
+    if (typeof value === "string" && /^(-?\d+|0x[0-9a-f]+)$/i.test(value)) return BigInt(value);
+    throw new PsyError("INVALID_ARGUMENT", `Invalid felt for ${path}`);
+}
+
 export function serializeArg(
-    value: any, type: AbiType, structs: Map<string, InternalStruct>, path: string
+    value: any, type: AbiType | undefined, structs: Map<string, InternalStruct>, path: string
 ): bigint[] {
-    // Arrays inherit toFelts() from the SDK. Traverse them against their declared shape.
+    if (type === undefined) throw new PsyError("INVALID_ARGUMENT", `Missing ABI type for ${path}`);
     if (!Array.isArray(value) && typeof value?.toFelts === "function") {
         const words = value.toFelts();
         const width = feltWidth(type, structs);
-        if (!Array.isArray(words) || words.length !== width) throw new Error(`Expected ${width} felts for ${path}`);
-        return Array.from(words, word => BigInt(word));
+        if (!Array.isArray(words) || words.length !== width) throw new PsyError("INVALID_ARGUMENT", `Expected ${width} felts for ${path}`);
+        return Array.from(words, word => toWord(word, path));
+    }
+    const limbs = typeof type === "string" ? wideUintLimbs(type) : 0;
+    if (limbs) {
+        if (Array.isArray(value)) {
+            const words = Array.from(value, limb => toWord(limb, path));
+            if (words.length !== limbs || words.some(word => word < 0n || word > 0xffffffffn)) {
+                throw new PsyError("INVALID_ARGUMENT", `Expected ${limbs} u32 limbs for ${path}`);
+            }
+            return words;
+        }
+        const integer = toWord(value, path);
+        if (integer < 0n || integer >= 1n << BigInt(limbs * 32)) throw new PsyError("INVALID_ARGUMENT", `Invalid ${type} for ${path}`);
+        return Array.from({ length: limbs }, (_, i) => (integer >> BigInt(i * 32)) & 0xffffffffn);
     }
     if (typeof type === "object" || type === "Hash") {
         const length = type === "Hash" ? 4 : type.length;
         const innerType = type === "Hash" ? "Felt" : type.inner_type;
         if (!Array.isArray(value) || value.length !== length) {
-            throw new Error(`Expected ${length} elements for ${path}`);
+            throw new PsyError("INVALID_ARGUMENT", `Expected ${length} elements for ${path}`);
         }
         const felts: bigint[] = [];
         for (let i = 0; i < length; i++) {
@@ -50,35 +70,13 @@ export function serializeArg(
         }
         return felts;
     }
-    if (typeof type === "string") {
-        const wideLimbs = wideUintLimbCount(type);
-        if (wideLimbs > 0) {
-            if (Array.isArray(value)) {
-                if (value.length !== wideLimbs) {
-                    throw new Error(`Expected ${wideLimbs} elements for ${path}`);
-                }
-                return value.map((limb, i) => {
-                    const word = BigInt(limb);
-                    if (word < 0n || word > 0xffffffffn) {
-                        throw new Error(`Expected u32 limb at ${path}[${i}]`);
-                    }
-                    return word;
-                });
-            }
-            const integer = BigInt(value);
-            if (integer < 0n || integer >= (1n << BigInt(wideLimbs * 32))) {
-                throw new Error(`Expected ${type} integer in range for ${path}`);
-            }
-            return Array.from({ length: wideLimbs }, (_, i) => (integer >> BigInt(i * 32)) & 0xffffffffn);
-        }
-    }
     const struct = structs.get(type);
     if (struct) return serializeStructFields(value, struct, structs, path);
-    if (Array.isArray(value)) throw new Error(`Expected one felt for ${path}`);
-    return [BigInt(value)];
+    if (Array.isArray(value)) throw new PsyError("INVALID_ARGUMENT", `Expected one felt for ${path}`);
+    return [toWord(value, path)];
 }
 
 export function serializeArgs(args: any[], fields: FieldPath[], structs: Map<string, InternalStruct>): bigint[] {
-    if (args.length !== fields.length) throw new Error(`Expected ${fields.length} arguments, got ${args.length}`);
-    return fields.flatMap((field, i) => serializeArg(args[i], field.type ?? "Felt", structs, field.path[0]));
+    if (args.length !== fields.length) throw new PsyError("INVALID_ARGUMENT", `Expected ${fields.length} arguments, got ${args.length}`);
+    return fields.flatMap((field, i) => serializeArg(args[i], field.type, structs, field.path[0]));
 }

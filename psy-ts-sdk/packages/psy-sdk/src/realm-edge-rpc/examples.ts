@@ -1,5 +1,5 @@
 import { RealmEdgeRpcProvider } from "./client";
-import { ClientConfig } from "../provider";
+import { ClientConfig } from "../rpc/provider";
 
 /**
  * Example usage of the enhanced RealmEdgeRpcProvider

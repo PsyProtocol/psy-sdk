@@ -173,6 +173,16 @@ pub fn get_signature_circuits() -> String {
     psy_common_circuit::circuits::signature_attestation::SIGNATURE_CIRCUITS_JSON.to_owned()
 }
 
+/// Derive an identity without constructing the network-bound proving session.
+#[wasm_bindgen(js_name = deriveBuiltinPublicKeyHash)]
+pub fn derive_builtin_public_key_hash(private_key: &str, sign_type: &str, fingerprint: Option<String>) -> Result<String, JsError> {
+    let private_key = QHashOut::<F>::from_str(private_key).map_err(|e| JsError::new(&e.to_string()))?;
+    let fingerprint = WasmRpcServer::signing_fingerprint(sign_type, fingerprint.as_deref())?;
+    let info = psy_prover::wallet::memory_wallet::get_public_key_info(private_key, fingerprint)
+        .map_err(|e| JsError::new(&e.to_string()))?;
+    Ok(info.to_hash::<psy_data::config::store_config::PsyHasher>().to_string())
+}
+
 // Optional manual initialization function
 #[wasm_bindgen]
 pub fn init_logging() {
@@ -780,10 +790,19 @@ impl WasmRpcServer {
             ]
         };
 
-        let mut builder = self
-            .wallet_session
-            .begin_trace_build(pk_hash)
-            .await
+        // Only this item generates a deposit inclusion proof and binds it to its call.
+        let builder = if items
+            .iter()
+            .any(|item| matches!(item, WalletClaimBatchItem::ClaimShieldDeposit(_)))
+        {
+            const BRIDGE_USER_ID: u64 = 524288;
+            self.wallet_session
+                .begin_trace_build_for_claim_deposit(pk_hash, BRIDGE_USER_ID)
+                .await
+        } else {
+            self.wallet_session.begin_trace_build(pk_hash).await
+        };
+        let mut builder = builder
             .map_err(|e| JsError::new(&format!("begin_trace_build error: {}", e)))?;
         let mut ordered_calls: Vec<ContractCallArgs> = Vec::new();
         for item in items {
@@ -1132,7 +1151,10 @@ impl WasmRpcServer {
 
         let trace = self
             .wallet_session
-            .generate_tx_trace_with_opts(pk_hash, call_data)
+            .begin_trace_build(pk_hash)
+            .await
+            .map_err(|e| JsError::new(&format!("Error starting tx trace: {}", e)))?
+            .generate_tx_trace_with_opts(call_data)
             .await
             .map_err(|e| JsError::new(&format!("Error generating tx trace: {}", e)))?;
         let metadata = psy_prover::trace::TxMetadata::from_trace(&trace);
@@ -1178,7 +1200,10 @@ impl WasmRpcServer {
             .map_err(|e| JsError::new(&format!("Serialize call data error: {}", e)))?;
         let trace = self
             .wallet_session
-            .generate_tx_trace_with_opts(pk_hash, call_data)
+            .begin_trace_build(pk_hash)
+            .await
+            .map_err(|e| JsError::new(&format!("Error starting tx trace: {}", e)))?
+            .generate_tx_trace_with_opts(call_data)
             .await
             .map_err(|e| JsError::new(&format!("Error generating tx trace: {}", e)))?;
         let envelope = psy_prover::trace::GeneratedTxTraceJson::from_trace(&trace, call_data_value)
@@ -3062,11 +3087,7 @@ impl WasmRpcServer {
 
     #[wasm_bindgen]
     pub fn get_builtin_public_key_hash(&self, private_key: &str, sign_type: &str, fingerprint: Option<String>) -> Result<String, JsError> {
-        let private_key = QHashOut::<F>::from_str(private_key).map_err(|e| JsError::new(&e.to_string()))?;
-        let fingerprint = Self::signing_fingerprint(sign_type, fingerprint.as_deref())?;
-        let info = psy_prover::wallet::memory_wallet::get_public_key_info(private_key, fingerprint)
-            .map_err(|e| JsError::new(&e.to_string()))?;
-        Ok(info.to_hash::<psy_data::config::store_config::PsyHasher>().to_string())
+        derive_builtin_public_key_hash(private_key, sign_type, fingerprint)
     }
 
     #[wasm_bindgen]
@@ -3371,7 +3392,7 @@ impl WasmRpcServer {
         &self,
         envelope_json: &str,
         endcap_output_json: &str,
-    ) -> Result<String, JsError> {
+    ) -> Result<String, JsValue> {
         let (_envelope, trace) = parse_tx_trace_envelope(envelope_json)?;
         let endcap: psy_prover::session::TraceProofJobOutput =
             serde_json::from_str(endcap_output_json)
@@ -3380,9 +3401,21 @@ impl WasmRpcServer {
             .wallet_session
             .submit_endcap_job(&trace, endcap)
             .await
-            .map_err(|e| JsError::new(&format!("Error submitting endcap job: {}", e)))?;
+            .map_err(|e| {
+                use psy_provider::provider::EndCapSubmitRefusal;
+                let error = js_sys::Error::new(&format!("Error submitting endcap job: {e}"));
+                // Only a pre-storage refusal rules out admission. Duplicate or busy
+                // after storage still requires an inclusion lookup.
+                if e.chain().any(|cause| {
+                    cause.downcast_ref::<EndCapSubmitRefusal>()
+                        .is_some_and(EndCapSubmitRefusal::resendable)
+                }) {
+                    error.set_name("TransactionRejected");
+                }
+                JsValue::from(error)
+            })?;
         serde_json::to_string(&output)
-            .map_err(|e| JsError::new(&format!("Error serializing submit job output: {}", e)))
+            .map_err(|e| JsValue::from(JsError::new(&format!("Error serializing submit job output: {}", e))))
     }
 
     #[wasm_bindgen]

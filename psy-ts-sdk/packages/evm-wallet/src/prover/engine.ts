@@ -18,7 +18,7 @@
  *   never freezes the UI. Spawned lazily, respawned on crash; a per-call
  *   watchdog fails a wedged call so the gate/UI can't hang forever.
  * - Dispatch modes: "provider" (default) for provider-instance methods, "static"
- *   for PsyWasmWebProverProvider.wasmServer methods (prove_private_note_-
+ *   for WasmRpcServer methods (prove_private_note_-
  *   inclusion_json). Both run on the SAME worker, so a static proof signs with
  *   the registry registerUser installed.
  */
@@ -234,7 +234,7 @@ export class ProverEngine {
     return this.runExclusive(label, () => this.runWorkerCall<T>(method, args, 'provider'))
   }
 
-  /** Run one method on the STATIC wasmServer, gated + workerized. Same FIFO choke
+  /** Run one method on the worker’s WasmRpcServer. Same FIFO choke
    *  point as callProver (so a static note-inclusion proof and a concurrent
    *  execContractCall can't trigger the recursive-borrow panic).
    *  prove_private_note_inclusion_json is the sole caller. */

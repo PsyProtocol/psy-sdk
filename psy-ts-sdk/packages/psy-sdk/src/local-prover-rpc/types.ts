@@ -492,6 +492,8 @@ type RewardClaimConfirmation =
         totalAmount: string;
     };
 interface IPsyUserProverProvider {
+    /** Optional local identity derivation without a proving session. */
+    derivePublicKey?(key: PrivateKey, type: SignType, fingerprint?: string): Promise<PublicKey>;
     // Local proving operations
     execContractCall(pk_hash: string, callData: ContractCallData): Promise<string>;
     execContractCallWithTrace(pk_hash: string, callData: ContractCallData): Promise<TxMetadata>;
@@ -573,7 +575,6 @@ interface IPsyUserProverProvider {
     injectEthPersonalSignature(expectedPkHash: PublicKey, selectedEvmAddressHex: string, messageHex32: string, signatureHex65: string): Promise<PublicKey>;
 
     // Contract deployment
-    deployContract(deployer: bigint, circuitDefs: DPNFunctionCircuitDefinition[]): Promise<string>;
     getDeployContractCmd(deployer: bigint, circuitDefs: DPNFunctionCircuitDefinition[], abi: unknown): Promise<QBCDeployContractV2>;
 
     // Signing and submission

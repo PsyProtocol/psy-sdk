@@ -53,6 +53,15 @@ reqwest = { version = "0.12", default-features = false, features = [
 [profile.release]
 debug = false
 
+# Opt-in benchmark profile. Keep the release pipeline independent of these settings.
+[profile.wasm]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+opt-level = 3
+panic = "abort"
+strip = "symbols"
+
 # Pin the psy-node proving backend across the whole dependency graph.
 [patch."https://github.com/PsyProtocol/plonky2-hwa"]
 plonky2 = { git = "https://www.github.com/psyprotocol/plonky2-hwa", rev = "6b59d1a8d63f9779dbd6cc153990c2918c5cf94e" }
