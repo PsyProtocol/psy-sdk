@@ -16,10 +16,10 @@ serde = { version = "1.0.193", features = ["derive"] }
 serde_json = "1.0"
 tracing = "0.1.40"
 
-plonky2 = { git = "https://github.com/PsyProtocol/plonky2-hwa", rev = "1dfe6112c3eca3668c15820755371a8a3e75f934", features = [
+plonky2 = { git = "https://www.github.com/psyprotocol/plonky2-hwa", rev = "6b59d1a8d63f9779dbd6cc153990c2918c5cf94e", features = [
   "ts-rs",
 ] }
-plonky2_maybe_rayon = { git = "https://github.com/PsyProtocol/plonky2-hwa", rev = "1dfe6112c3eca3668c15820755371a8a3e75f934" }
+plonky2_maybe_rayon = { git = "https://www.github.com/psyprotocol/plonky2-hwa", rev = "6b59d1a8d63f9779dbd6cc153990c2918c5cf94e" }
 
 psy_vm = { git = "https://www.github.com/PsyProtocol/psy-node.git", rev = "2be83095375be79534dc38b751ede4cfe3304f71", package = "psy_vm", default-features = false }
 psy_crypto = { git = "https://www.github.com/PsyProtocol/psy-node.git", rev = "2be83095375be79534dc38b751ede4cfe3304f71", package = "psy_crypto" }
