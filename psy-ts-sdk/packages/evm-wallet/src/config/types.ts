@@ -30,7 +30,6 @@ export interface PsyChainConfig {
   coordinator_configs: Array<{ rpc_url: string[]; [key: string]: unknown }>
   prove_proxy_url?: string[] | string
   api_services_url?: string | string[]
-  indexer_graphql_url?: string | string[]
   explorer_url?: string | string[]
   nostr_relay_urls?: string[]
   native_currency?: string
@@ -87,7 +86,6 @@ export interface PsyNetworkUrls {
   realm: (realmId: number | bigint) => string
   proveProxy: string
   psyServices: string
-  indexer: string
   explorer: string
   nostrRelays: readonly string[]
   l1Rpc: readonly string[]

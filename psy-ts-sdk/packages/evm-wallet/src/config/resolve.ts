@@ -7,7 +7,6 @@
  *   realm(id)   = psy.realm_configs[id].rpc_url[0] (fallback realm 0)
  *   proveProxy  = first(psy.prove_proxy_url)
  *   psyServices = first(psy.api_services_url)
- *   indexer     = first(psy.indexer_graphql_url)
  *   explorer    = first(psy.explorer_url)
  *   nostrRelays = psy.nostr_relay_urls
  *   l1Rpc       = psy.l1_rpc_urls (fallback l1.chain.rpcUrls)
@@ -116,7 +115,6 @@ export function resolveNetworkDefinition(
     },
     proveProxy: firstConfiguredUrl(def.psy.prove_proxy_url),
     psyServices: firstConfiguredUrl(def.psy.api_services_url),
-    indexer: firstConfiguredUrl(def.psy.indexer_graphql_url),
     explorer: firstConfiguredUrl(def.psy.explorer_url),
     nostrRelays: Object.freeze([
       ...(def.psy.nostr_relay_urls ?? []),

@@ -20,6 +20,7 @@ describe('config: presets', () => {
     const net = resolveNetworkDefinition('localhost')
     expect(net.l1.chainId).toBe(31337)
     expect(net.urls.realm(1)).toBeTruthy()
+    expect('indexer' in net.urls).toBe(false)
   })
 
   test('mainnet preset throws network_not_deployed', () => {
