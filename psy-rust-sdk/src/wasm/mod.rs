@@ -365,6 +365,11 @@ impl WasmConstants {
     }
 
     #[wasm_bindgen(getter)]
+    pub fn psy_network_magic() -> u64 {
+        psy_config::network_constants::PSY_NETWORK_MAGIC
+    }
+
+    #[wasm_bindgen(getter)]
     pub fn config_path() -> String {
         "config.json".to_string() // Default config path
     }
@@ -1124,8 +1129,8 @@ impl WasmRpcServer {
 impl WasmRpcServer {
     #[wasm_bindgen(constructor)]
     pub async fn new(rpc_config_json: &str) -> Result<WasmRpcServer, JsError> {
-        let rpc_config: RpcConfig<F> = serde_json::from_str(rpc_config_json)
-            .map_err(|e| JsError::new(&format!("Parse RPC config error: {}", e)))?;
+        let rpc_config = crate::rpc_config_identity::parse_and_verify_rpc_config(rpc_config_json)
+            .map_err(|e| JsError::new(&format!("Create wallet session error: {}", e)))?;
 
         let wallet_session = WalletSession::new(&rpc_config)
             .await

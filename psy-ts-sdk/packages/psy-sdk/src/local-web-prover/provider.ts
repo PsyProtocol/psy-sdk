@@ -35,6 +35,89 @@ import { PsyNetworkConfig } from "../config";
 
 export { initWasmSync, preloadProver } from "./init";
 
+const U64_MAX = (1n << 64n) - 1n;
+
+export function parseNetworkMagic(value: unknown): bigint {
+    if (typeof value === "bigint") {
+        if (value < 0n || value > U64_MAX) throw new Error(`Invalid network magic: ${value}`);
+        return value;
+    }
+    if (typeof value === "string") {
+        const trimmed = value.trim();
+        if (/^0[xX][0-9a-fA-F]+$/.test(trimmed)) {
+            const parsed = BigInt(trimmed);
+            if (parsed > U64_MAX) throw new Error(`Network magic exceeds u64: ${trimmed}`);
+            return parsed;
+        }
+        if (/^[0-9a-fA-F]{16}$/.test(trimmed)) {
+            return BigInt(`0x${trimmed}`);
+        }
+        if (/^[0-9]+$/.test(trimmed)) {
+            const parsed = BigInt(trimmed);
+            if (parsed > U64_MAX) throw new Error(`Network magic exceeds u64: ${trimmed}`);
+            return parsed;
+        }
+    }
+    throw new Error(`Invalid network magic: ${String(value)}`);
+}
+
+function readWasmNetworkMagic(): bigint {
+    const constants = WasmConstants as unknown as {
+        psy_network_magic?: unknown;
+        getAllConstants?: () => string;
+    } | undefined;
+    if (!constants) {
+        throw new PsyError("CHAIN_IDENTITY_MISMATCH", "WASM constants unavailable: cannot verify psy_network_magic");
+    }
+    if (constants.psy_network_magic !== undefined) {
+        try {
+            return parseNetworkMagic(constants.psy_network_magic);
+        } catch (cause) {
+            throw new PsyError("CHAIN_IDENTITY_MISMATCH", "Invalid WASM psy_network_magic", cause);
+        }
+    }
+    if (typeof constants.getAllConstants !== "function") {
+        throw new PsyError("CHAIN_IDENTITY_MISMATCH", "WASM constants do not expose psy_network_magic");
+    }
+    const raw = constants.getAllConstants();
+    const match = /"psy_network_magic"\s*:\s*("0[xX][0-9a-fA-F]+"|"[0-9a-fA-F]+"|[0-9]+)/.exec(raw);
+    if (!match) {
+        throw new PsyError("CHAIN_IDENTITY_MISMATCH", "WASM constants missing psy_network_magic");
+    }
+    const token = match[1].replace(/^"|"$/g, "");
+    try {
+        return parseNetworkMagic(token);
+    } catch (cause) {
+        throw new PsyError("CHAIN_IDENTITY_MISMATCH", `Invalid WASM psy_network_magic: ${token}`, cause);
+    }
+}
+
+function assertConfigMatchesWasmMagic(configJson: string): void {
+    const wasmMagic = readWasmNetworkMagic();
+    let parsed: { magic?: unknown };
+    try {
+        parsed = PsyJSON.parse(configJson) as { magic?: unknown };
+    } catch (cause) {
+        throw new PsyError("BAD_DATA", "Invalid network config JSON", cause);
+    }
+    let configMagic: bigint;
+    try {
+        configMagic = parseNetworkMagic(parsed?.magic);
+    } catch (cause) {
+        throw new PsyError(
+            "CHAIN_IDENTITY_MISMATCH",
+            `Invalid config magic '${String(parsed?.magic)}': expected 0x${wasmMagic.toString(16).toUpperCase().padStart(16, "0")}`,
+            cause,
+        );
+    }
+    if (configMagic !== wasmMagic) {
+        throw new PsyError(
+            "CHAIN_IDENTITY_MISMATCH",
+            `chain identity mismatch: config magic 0x${configMagic.toString(16).toUpperCase().padStart(16, "0")} does not match WASM magic 0x${wasmMagic.toString(16).toUpperCase().padStart(16, "0")}`,
+        );
+    }
+}
+
 export class PsyWasmWebProverProvider implements IPsyUserProverProvider {
     private readonly config: string;
     readonly derivePublicKey = derivePublicKey;
@@ -48,7 +131,10 @@ export class PsyWasmWebProverProvider implements IPsyUserProverProvider {
 
     /** Only the compiled module is shared. Each server owns a Rust WalletSession. */
     private open(): Promise<WasmRpcServer> {
-        return this.server ??= preloadProver().then(() => new WasmRpcServer(this.config)).catch(error => {
+        return this.server ??= preloadProver().then(() => {
+            assertConfigMatchesWasmMagic(this.config);
+            return new WasmRpcServer(this.config);
+        }).catch(error => {
             this.server = undefined;
             throw error;
         });
@@ -538,6 +624,19 @@ export class PsyWasmConstantsProvider {
 
     static get currentNetwork(): string {
         return WasmConstants.current_network;
+    }
+
+    static get psyNetworkMagic(): bigint {
+        const magic = readWasmNetworkMagic();
+        if (magic === undefined) {
+            throw new Error("WASM constants unavailable");
+        }
+        return magic;
+    }
+
+    static async loadNetworkMagic(): Promise<bigint> {
+        await preloadProver();
+        return this.psyNetworkMagic;
     }
 
     static get configPath(): string {
