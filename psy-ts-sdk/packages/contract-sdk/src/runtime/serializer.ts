@@ -27,6 +27,15 @@ export function serializeStructFields(
     });
 }
 
+const GOLDILOCKS_PRIME = 0xffffffff00000001n;
+
+function assertFeltInRange(value: bigint, path: string): bigint {
+    if (value < 0n || value >= GOLDILOCKS_PRIME) {
+        throw new PsyError("INVALID_ARGUMENT", `Felt out of range for ${path}: ${value} (expected 0 <= x < ${GOLDILOCKS_PRIME})`);
+    }
+    return value;
+}
+
 function toWord(value: unknown, path: string): bigint {
     if (typeof value === "bigint") return value;
     if (typeof value === "number" && Number.isSafeInteger(value)) return BigInt(value);
@@ -43,7 +52,7 @@ export function serializeArg(
         const words = value.toFelts();
         const width = feltWidth(type, structs);
         if (!Array.isArray(words) || words.length !== width) throw new PsyError("INVALID_ARGUMENT", `Expected ${width} felts for ${path}`);
-        return Array.from(words, word => toWord(word, path));
+        return Array.from(words, word => assertFeltInRange(toWord(word, path), path));
     }
     const limbs = typeof type === "string" ? wideUintLimbs(type) : 0;
     if (limbs) {
@@ -73,7 +82,7 @@ export function serializeArg(
     const struct = structs.get(type);
     if (struct) return serializeStructFields(value, struct, structs, path);
     if (Array.isArray(value)) throw new PsyError("INVALID_ARGUMENT", `Expected one felt for ${path}`);
-    return [toWord(value, path)];
+    return [assertFeltInRange(toWord(value, path), path)];
 }
 
 export function serializeArgs(args: any[], fields: FieldPath[], structs: Map<string, InternalStruct>): bigint[] {

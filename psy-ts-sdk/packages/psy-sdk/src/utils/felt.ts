@@ -6,7 +6,11 @@ import { SCNumberLike } from "../core";
 
 const GOLDILOCKS_FP = BigInt("18446744069414584321");
 function psyFelt(x: SCNumberLike): bigint {
-    return BigInt(x) % GOLDILOCKS_FP;
+    const value = BigInt(x);
+    if (value < 0n || value >= GOLDILOCKS_FP) {
+        throw new PsyError("INVALID_ARGUMENT", `Felt out of range: ${value} (expected 0 <= x < ${GOLDILOCKS_FP})`);
+    }
+    return value;
 }
 function cryptoRandomHashOut(): IHashOut {
     const data = new BigUint64Array(cryptoRandomBytes(32).buffer);
