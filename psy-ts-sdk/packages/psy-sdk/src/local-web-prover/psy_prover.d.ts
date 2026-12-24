@@ -55,6 +55,7 @@ export class WasmConstants {
     static readonly native_currency: string;
     static readonly native_currency_decimal: number;
     static readonly native_currency_name: string;
+    static readonly psy_network_magic: bigint;
     static readonly realm_rpc_urls: string[];
     static readonly realm_user_tree_height: number;
     static readonly register_user_fee: bigint;
@@ -316,6 +317,11 @@ export function init_logging(): void;
 
 export function main(): void;
 
+/**
+ * Read one asset at a checkpoint and verify it against the caller's checkpoint tree root.
+ */
+export function readAsset(rpc_config_json: string, request_json: string): Promise<string>;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
@@ -328,18 +334,23 @@ export interface InitOutput {
     readonly getSignatureCircuits: () => [number, number];
     readonly init_logging: () => void;
     readonly main: () => void;
+    readonly readAsset: (a: number, b: number, c: number, d: number) => any;
     readonly wasmconstants_config_path: () => [number, number];
     readonly wasmconstants_coordinator_rpc_url: () => [number, number];
     readonly wasmconstants_coordinator_user_tree_height: () => number;
     readonly wasmconstants_current_network: () => [number, number];
+    readonly wasmconstants_deploy_contract_fee: () => bigint;
     readonly wasmconstants_getAllConstants: () => [number, number, number, number];
     readonly wasmconstants_global_user_tree_height: () => number;
     readonly wasmconstants_group_realm_height: () => number;
+    readonly wasmconstants_guta_fee: () => bigint;
     readonly wasmconstants_native_currency: () => [number, number];
     readonly wasmconstants_native_currency_decimal: () => number;
     readonly wasmconstants_native_currency_name: () => [number, number];
+    readonly wasmconstants_psy_network_magic: () => bigint;
     readonly wasmconstants_realm_rpc_urls: () => [number, number];
     readonly wasmconstants_realm_user_tree_height: () => number;
+    readonly wasmconstants_users_per_realm: () => bigint;
     readonly wasmpsyconfig_builder: () => number;
     readonly wasmpsyconfig_currentNetworkName: (a: number) => [number, number];
     readonly wasmpsyconfig_getCurrentNetwork: (a: number) => [number, number, number, number];
@@ -402,10 +413,7 @@ export interface InitOutput {
     readonly wasmrpcserver_submit_endcap_job_json: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly wasmrpcserver_trace_proof_job_step_indices_json: (a: number, b: number, c: number) => [number, number, number, number];
     readonly wasmpsyconfigbuilder_new: () => number;
-    readonly wasmconstants_deploy_contract_fee: () => bigint;
-    readonly wasmconstants_guta_fee: () => bigint;
     readonly wasmconstants_register_user_fee: () => bigint;
-    readonly wasmconstants_users_per_realm: () => bigint;
     readonly __wbg_intounderlyingsink_free: (a: number, b: number) => void;
     readonly intounderlyingsink_abort: (a: number, b: any) => any;
     readonly intounderlyingsink_close: (a: number) => any;

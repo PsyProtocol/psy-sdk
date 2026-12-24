@@ -12,3 +12,4 @@ pub mod wasm;
 /// native test suite (`is_checkpoint_observable`, `ensure_expected_private_note_root`).
 mod private_note_checkpoint;
 mod rpc_config_identity;
+mod assets;

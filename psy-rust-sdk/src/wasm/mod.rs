@@ -183,6 +183,13 @@ pub fn derive_builtin_public_key_hash(private_key: &str, sign_type: &str, finger
     Ok(info.to_hash::<psy_data::config::store_config::PsyHasher>().to_string())
 }
 
+/// Read one asset at a checkpoint and verify it against the caller's checkpoint tree root.
+#[wasm_bindgen(js_name = readAsset)]
+pub async fn read_asset(rpc_config_json: &str, request_json: &str) -> Result<String, JsError> {
+    let asset = crate::assets::read_asset(rpc_config_json, request_json).await.map_err(|e| JsError::new(&e))?;
+    serde_json::to_string(&asset).map_err(|e| JsError::new(&e.to_string()))
+}
+
 // Optional manual initialization function
 #[wasm_bindgen]
 pub fn init_logging() {
@@ -416,6 +423,7 @@ impl WasmConstants {
 
 use std::str::FromStr;
 
+use crate::assets::{ensure_call_contract_ids, ensure_contract_id_words, parse_contract_id};
 use plonky2::{
     field::goldilocks_field::GoldilocksField,
     plonk::{
@@ -813,6 +821,7 @@ impl WasmRpcServer {
         for item in items {
             match item {
                 WalletClaimBatchItem::Public(call) => {
+                    ensure_call_contract_ids(std::slice::from_ref(&call)).map_err(|e| JsError::new(&e))?;
                     builder
                         .trace_call(call.clone())
                         .await
@@ -895,15 +904,8 @@ impl WasmRpcServer {
                         .random1
                         .parse()
                         .map_err(|e: std::num::ParseIntError| JsError::new(&e.to_string()))?;
-                    let token_contract_id: u64 = input
-                        .token_contract_id
-                        .parse()
-                        .map_err(|e: std::num::ParseIntError| {
-                            JsError::new(&format!("invalid token_contract_id: {}", e))
-                        })?;
-                    let contract_id: u64 = contract_id
-                        .parse()
-                        .map_err(|e: std::num::ParseIntError| JsError::new(&e.to_string()))?;
+                    let token_contract_id = parse_contract_id(&input.token_contract_id).map_err(|e| JsError::new(&e))?;
+                    let contract_id = parse_contract_id(&contract_id).map_err(|e| JsError::new(&e))?;
 
                     let claim = PrivateTransferClaim {
                         nullifier,
@@ -949,6 +951,7 @@ impl WasmRpcServer {
                     let note_commitment = qhash_from_u64_arr(parse_u64_arr(input.note_commitment)?);
                     let token_address = parse_u32_arr(input.token_address_u32x8)?;
                     let l2_token_contract_id = parse_u32_arr(input.l2_token_contract_id)?;
+                    ensure_contract_id_words(&l2_token_contract_id).map_err(|e| JsError::new(&e))?;
                     let amount = parse_u32_arr(input.amount_u32x8)?;
                     let source_chain_index: u32 = input
                         .source_chain_index
@@ -967,10 +970,7 @@ impl WasmRpcServer {
                         .random1
                         .parse()
                         .map_err(|e: std::num::ParseIntError| JsError::new(&e.to_string()))?;
-                    let contract_id: u64 = input
-                        .contract_id
-                        .parse()
-                        .map_err(|e: std::num::ParseIntError| JsError::new(&e.to_string()))?;
+                    let contract_id = parse_contract_id(&input.contract_id).map_err(|e| JsError::new(&e))?;
 
                     let provider = self.wallet_session.st_provider.clone();
                     let user_ids = provider
@@ -1150,6 +1150,7 @@ impl WasmRpcServer {
     ) -> Result<String, JsError> {
         let call_data: ContractCallData = serde_json::from_str(call_data_json)
             .map_err(|e| JsError::new(&format!("Parse call data JSON error: {}", e)))?;
+        ensure_call_contract_ids(&call_data.contract_calls).map_err(|e| JsError::new(&e))?;
 
         let pk_hash = QHashOut::<F>::from_str(pk_hash)
             .map_err(|e| JsError::new(&format!("Parse public key hash error: {}", e)))?;
@@ -1179,6 +1180,7 @@ impl WasmRpcServer {
     ) -> Result<String, JsError> {
         let call_data: ContractCallData = serde_json::from_str(call_data_json)
             .map_err(|e| JsError::new(&format!("Parse call data JSON error: {}", e)))?;
+        ensure_call_contract_ids(&call_data.contract_calls).map_err(|e| JsError::new(&e))?;
 
         let pk_hash = QHashOut::<F>::from_str(pk_hash)
             .map_err(|e| JsError::new(&format!("Parse public key hash error: {}", e)))?;
@@ -1201,6 +1203,7 @@ impl WasmRpcServer {
             .map_err(|e| JsError::new(&format!("Parse public key hash error: {}", e)))?;
         let call_data: ContractCallData = serde_json::from_str(&call_data_json)
             .map_err(|e| JsError::new(&format!("Invalid call data JSON: {}", e)))?;
+        ensure_call_contract_ids(&call_data.contract_calls).map_err(|e| JsError::new(&e))?;
         let call_data_value = serde_json::to_value(&call_data)
             .map_err(|e| JsError::new(&format!("Serialize call data error: {}", e)))?;
         let trace = self
@@ -1227,6 +1230,7 @@ impl WasmRpcServer {
             .map_err(|e| JsError::new(&format!("Parse public key hash error: {}", e)))?;
         let call_data: ContractCallData = serde_json::from_str(call_data_json)
             .map_err(|e| JsError::new(&format!("Invalid call data JSON: {}", e)))?;
+        ensure_call_contract_ids(&call_data.contract_calls).map_err(|e| JsError::new(&e))?;
         let simulated = self
             .wallet_session
             .simulate_contract_call_with_opts(pk_hash, call_data)
@@ -1246,6 +1250,7 @@ impl WasmRpcServer {
             .map_err(|e| JsError::new(&format!("Parse public key hash error: {}", e)))?;
         let call_data: ViewCallData = serde_json::from_str(call_data_json)
             .map_err(|e| JsError::new(&format!("Invalid view call data JSON: {}", e)))?;
+        ensure_call_contract_ids(&call_data.contract_calls).map_err(|e| JsError::new(&e))?;
         let view_result = self
             .wallet_session
             .call_view(pk_hash, call_data)
@@ -1501,9 +1506,7 @@ impl WasmRpcServer {
         let note_root_slot_val: u64 = note_root_slot
             .parse()
             .map_err(|e: std::num::ParseIntError| JsError::new(&e.to_string()))?;
-        let contract_id_val: u64 = contract_id
-            .parse()
-            .map_err(|e: std::num::ParseIntError| JsError::new(&e.to_string()))?;
+        let contract_id_val = parse_contract_id(contract_id).map_err(|e| JsError::new(&e))?;
         let random0_val: u64 = random0
             .parse()
             .map_err(|e: std::num::ParseIntError| JsError::new(&e.to_string()))?;
@@ -1825,6 +1828,7 @@ impl WasmRpcServer {
         let note_secret = parse_u64x4(note_secret_json)?;
         let token_address = parse_u32x8(token_address_u32x8_json)?;
         let l2_token_contract_id = parse_u32x8(l2_token_contract_id_json)?;
+        ensure_contract_id_words(&l2_token_contract_id).map_err(|e| JsError::new(&e))?;
         let amount = parse_u32x8(amount_u32x8_json)?;
         let source_chain_index_val: u32 = source_chain_index
             .parse()
@@ -2008,6 +2012,7 @@ impl WasmRpcServer {
             .map_err(|e| JsError::new(&format!("parse pk_hash: {}", e)))?;
         let token_address = parse_u32x8(token_address_u32x8_json)?;
         let l2_token_contract_id = parse_u32x8(l2_token_contract_id_json)?;
+        ensure_contract_id_words(&l2_token_contract_id).map_err(|e| JsError::new(&e))?;
         let amount = parse_u32x8(amount_u32x8_json)?;
         let source_chain_index_val: u32 = source_chain_index
             .parse()
@@ -2024,9 +2029,7 @@ impl WasmRpcServer {
         let random1_val: u64 = random1
             .parse()
             .map_err(|e: std::num::ParseIntError| JsError::new(&e.to_string()))?;
-        let contract_id_val: u64 = contract_id
-            .parse()
-            .map_err(|e: std::num::ParseIntError| JsError::new(&e.to_string()))?;
+        let contract_id_val = parse_contract_id(contract_id).map_err(|e| JsError::new(&e))?;
 
         let provider = self.wallet_session.st_provider.clone();
         let user_ids = provider
@@ -2255,21 +2258,13 @@ impl WasmRpcServer {
             .map_err(|e: std::num::ParseIntError| JsError::new(&e.to_string()))?;
         let note_secret_u64 = parse_u64x4(note_secret_json)?;
         let nullifier_secret_u64 = parse_u64x4(nullifier_secret_json)?;
-        let contract_id_val: u64 = contract_id
-            .parse()
-            .map_err(|e: std::num::ParseIntError| JsError::new(&e.to_string()))?;
+        let contract_id_val = parse_contract_id(contract_id).map_err(|e| JsError::new(&e))?;
         let note_root_slot_val: u64 = note_root_slot
             .parse()
             .map_err(|e: std::num::ParseIntError| JsError::new(&e.to_string()))?;
         let checkpoint_before: u64 = checkpoint_id
             .parse()
             .map_err(|e: std::num::ParseIntError| JsError::new(&e.to_string()))?;
-        if contract_id_val >= 1u64 << GLOBAL_CONTRACT_TREE_HEIGHT {
-            return Err(JsError::new(&format!(
-                "contract_id={} exceeds {}-level contract tree",
-                contract_id_val, GLOBAL_CONTRACT_TREE_HEIGHT,
-            )));
-        }
         if note_root_slot_val == 0 {
             return Err(JsError::new("note_root_slot must be greater than zero"));
         }
@@ -2673,6 +2668,7 @@ impl WasmRpcServer {
     ) -> Result<String, JsError> {
         let contract_call_arg: ContractCallArgs = serde_json::from_str(contract_call_json)
             .map_err(|e| JsError::new(&format!("Parse contract call JSON error: {}", e)))?;
+        ensure_call_contract_ids(std::slice::from_ref(&contract_call_arg)).map_err(|e| JsError::new(&e))?;
 
         let pk_hash = QHashOut::<F>::from_str(pk_hash)
             .map_err(|e| JsError::new(&format!("Parse public key hash error: {}", e)))?;
@@ -2693,6 +2689,7 @@ impl WasmRpcServer {
         let contract_call_args: Vec<ContractCallArgs> =
             serde_json::from_str(contract_calls_json)
                 .map_err(|e| JsError::new(&format!("Parse contract calls JSON error: {}", e)))?;
+        ensure_call_contract_ids(&contract_call_args).map_err(|e| JsError::new(&e))?;
 
         let pk_hash = QHashOut::<F>::from_str(pk_hash)
             .map_err(|e| JsError::new(&format!("Parse public key hash error: {}", e)))?;

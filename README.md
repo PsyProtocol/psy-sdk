@@ -191,6 +191,18 @@ console.log(data.amount === 9007199254740993n); // true
 
 Safe integers can still parse as `number`. Convert operands to `bigint` before integer arithmetic, and use `.toString()` for claim fields declared as strings.
 
+### Assets and contract IDs
+
+Do not hard-code asset IDs. The chain keeps the list of assets, and it can differ by network and by checkpoint. On testnet contract 6 is an ordinary user contract, not ETH.
+
+```js
+import { readAsset } from "@psy-protocol/psy-sdk/prover";
+const asset = await readAsset(config, { checkpointId, checkpointTreeRoot, assetId: 4, chainIndexes: [0] });
+console.log(asset.registry, asset.policy.is_paused, asset.routes);
+```
+
+The proof is checked against `checkpointTreeRoot`, so take that root from a source you trust and not from the RPC in `config`. The call fails for contracts that are not registered assets, and at checkpoints before the network had a registry. Contract IDs are below 2^24. The prover refuses larger ones instead of truncating them.
+
 ## Read account and contract state
 
 The Coordinator provides the global checkpoint height and account index. A Realm serves user leaves, contract storage slots, and their Merkle proofs. Take `coordinator_configs`, `realm_configs`, and `users_per_realm` from the same deployment. See the [example configuration](psy-genesis/config.json) and [configuration types](psy-ts-sdk/packages/psy-sdk/src/config/index.ts).

@@ -15,7 +15,29 @@ pub(crate) fn parse_and_verify_rpc_config(
             binary_network: psy_config::network_constants::CURRENT_NETWORK,
         });
     }
+    ensure_current_asset_registry(&rpc_config)?;
     Ok(rpc_config)
+}
+
+/// The magic does not change at an in-place upgrade. A genesis section from before the asset
+/// registry can list a contract as an asset that is an ordinary user contract on this network.
+fn ensure_current_asset_registry(config: &NetworkConfig<GoldilocksField>) -> Result<(), psy_config::ConfigError> {
+    let Some(protocol_config) = config.genesis.as_ref().and_then(|genesis| genesis.protocol_config.as_ref()) else {
+        return Ok(());
+    };
+    let Some(registry) = &protocol_config.asset_registry else {
+        return Err(psy_config::ConfigError::InvalidConfig(
+            "outdated network config: genesis.protocol_config has no asset_registry".to_string(),
+        ));
+    };
+    for asset in &protocol_config.assets {
+        if ![Some(registry.psy), Some(registry.usdt), registry.eth].contains(&Some(asset.contract_id)) {
+            return Err(psy_config::ConfigError::InvalidConfig(format!(
+                "network config lists contract {} as an asset, but its asset_registry does not", asset.contract_id
+            )));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -75,5 +97,24 @@ mod tests {
             parse_and_verify_rpc_config(&bad_json),
             Err(psy_config::ConfigError::InvalidConfig(_))
         ));
+    }
+
+    #[test]
+    fn a_genesis_section_from_before_the_asset_registry_is_refused() {
+        let magic = format!("{:#018X}", psy_config::network_constants::PSY_NETWORK_MAGIC);
+        let parse = |registry: serde_json::Value, asset_ids: &[u32]| {
+            let mut config: serde_json::Value = serde_json::from_str(&sample_rpc_config_json(&magic)).unwrap();
+            let assets: Vec<_> = asset_ids.iter().map(|id| serde_json::json!({"contract_id": id, "withdrawal_limit": "1"})).collect();
+            config["genesis"] = serde_json::json!({"protocol_config": {
+                "map_base_slot": 0, "map_capacity": 1024, "asset_registry": registry, "assets": assets,
+            }});
+            parse_and_verify_rpc_config(&config.to_string()).map(|_| ()).map_err(|e| e.to_string())
+        };
+        let testnet = serde_json::json!({"psy": 0, "usdt": 4, "eth": null, "disabled": 6});
+        let designated = serde_json::json!({"psy": 0, "usdt": 4, "eth": 1671, "disabled": 6});
+        assert_eq!(parse(testnet.clone(), &[0, 4]), Ok(()));
+        assert_eq!(parse(designated, &[0, 4, 1671]), Ok(()));
+        assert!(parse(serde_json::Value::Null, &[0, 4, 6]).unwrap_err().contains("has no asset_registry"));
+        assert!(parse(testnet, &[0, 4, 6]).unwrap_err().contains("lists contract 6"));
     }
 }
