@@ -9,8 +9,9 @@
  * Default parth path assumes the sibling checkout layout used in this repo's
  * development environment.
  */
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { readFileSync, mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { writeGeneratedFiles } from '../../../scripts/generated-files.cjs'
 import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -37,18 +38,33 @@ function loadDeployment(network) {
   )
 }
 
-function first(value) {
-  if (Array.isArray(value)) return value.find((v) => typeof v === 'string' && v.trim()) ?? ''
-  return typeof value === 'string' ? value : ''
+// Only timestamp characters may enter the generated block comment.
+function timestamp(value) {
+  if (value == null) return 'unknown'
+  if (typeof value !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) ||
+      !Number.isFinite(Date.parse(value))) {
+    throw new Error('Invalid deployment generatedAt')
+  }
+  return value
 }
 
+// In a TypeScript object literal this key changes the prototype instead of defining data.
+function presetData(key, value) {
+  if (key === '__proto__') throw new Error('Invalid preset property')
+  return value
+}
+
+const outputDir = join(here, '../src/config/presets')
+const outputs = []
 for (const { preset, network } of TARGETS) {
   const psy = config.networks[network]
   if (!psy) throw new Error(`config.json has no networks.${network}`)
   const dep = loadDeployment(network)
   const core = dep.core ?? {}
   const tokens = dep.protocol?.tokens ?? {}
-  const chainId = Number(dep.chainId)
+  const chainId = typeof dep.chainId === 'string' ? Number(dep.chainId) : dep.chainId
+  if (!Number.isSafeInteger(chainId) || chainId <= 0) throw new Error('Invalid deployment chainId')
 
   const chain = {
     chainId,
@@ -75,7 +91,7 @@ for (const { preset, network } of TARGETS) {
  * GENERATED preset — do not edit by hand.
  * Source: parth-generic-v1 client_prover/config.json networks.${network}
  *       + psy-contracts/deployments/${network}/deployed-contracts.json
- *       (generatedAt: ${dep.generatedAt ?? 'unknown'})
+ *       (generatedAt: ${timestamp(dep.generatedAt)})
  * Regenerate: node scripts/gen-presets.mjs [/path/to/parth-generic-v1]
  * Live consumers can always pass fresher values via createPsyWallet overrides.
  */
@@ -83,12 +99,17 @@ import type { PsyNetworkDefinition } from '../types'
 
 export const ${preset}: PsyNetworkDefinition = ${JSON.stringify(
     { name: preset, psy, l1: { chainId, chain } },
-    null,
+    presetData,
     2,
   )} as unknown as PsyNetworkDefinition
 `
-  const out = join(here, '../src/config/presets', `${preset}.ts`)
-  mkdirSync(dirname(out), { recursive: true })
-  writeFileSync(out, body)
-  console.log(`wrote ${out} (chainId ${chainId}, router ${chain.routerAddress.slice(0, 10)}…)`)
+  const out = join(outputDir, `${preset}.ts`)
+  outputs.push({ out, body, chainId })
+}
+
+// Validate both networks before replacing either preset.
+mkdirSync(outputDir, { recursive: true })
+writeGeneratedFiles(outputs.map(({ out, body }) => ({ path: out, data: body })))
+for (const { out, chainId } of outputs) {
+  console.log(`wrote ${out} (chainId ${chainId})`)
 }

@@ -456,3 +456,96 @@ test("generates and executes PsyTokenContract bindings from psy-genesis/abi/PsyT
     assert.deepEqual(calls[0].args.slice(1, 9), [0xabn, 0n, 0n, 0n, 0n, 0n, 0n, 0n]);
     assert.deepEqual(calls[0].args.slice(9, 17), [2n, 1n, 0n, 0n, 0n, 0n, 0n, 0n]);
 });
+
+test("rejects unsafe ABI identifiers and sizes before writing SDK files", async (t) => {
+    const dir = fs.mkdtempSync(path.join(__dirname, ".generated-"));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const input = path.join(dir, "abi.json");
+    const output = path.join(dir, "sdk");
+    const generator = new SDKGenerator(output);
+    for (const change of [
+        ({ contract }) => contract.name = "default",
+        ({ contract }) => contract.name = "class",
+        ({ contract }) => contract.name = "number",
+        ...["globalThis", "Promise", "exports", "require"].flatMap(name => [
+            ({ contract }) => contract.name = name,
+            ({ types }) => types[0].name = name,
+        ]),
+        ({ types }) => types[0].name = "export",
+        ({ contract }) => contract.name = "../outside",
+        ({ contract }) => contract.name = "bad\\name",
+        ({ contract }) => contract.name = ["Token"],
+        ({ contract }) => contract.methods[0].name = "bad'name",
+        ({ contract }) => contract.state[0].name = "bad\nname",
+        ({ contract }) => contract.methods[0].inputs[0].name = "0arg",
+        ({ contract }) => contract.methods[0].outputs.push({ name: "bad-name", type: contract.state[0].type }),
+        ({ types }) => types[0].name = "bad type",
+        ({ types }) => types[0].fields[0].name = "bad.field",
+        ({ contract }) => contract.methods[0].inputs[0].type.item.name = "bad type",
+        ({ contract }) => contract.methods[0].inputs[0].type.length = "two",
+    ]) {
+        const abi = structuredClone(token);
+        change(abi);
+        fs.writeFileSync(input, JSON.stringify(abi));
+        await assert.rejects(generator.generateFromAbiFile(input), /Invalid ABI (identifier|size)/);
+        assert.deepEqual(fs.readdirSync(dir), ["abi.json"]);
+    }
+});
+
+test("SDK writer confines files to the output directory and rejects links", (t) => {
+    const dir = fs.mkdtempSync(path.join(__dirname, ".generated-"));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const output = path.join(dir, "sdk");
+    const sibling = path.join(dir, "sdk-other");
+    fs.mkdirSync(output);
+    fs.mkdirSync(sibling);
+    const target = path.join(sibling, "keep.ts");
+    fs.writeFileSync(target, "original");
+    const generator = new SDKGenerator(output);
+    for (const name of ["../sdk-other/keep.ts", "..\\sdk-other\\keep.ts", target]) {
+        assert.throws(() => generator.writeFile(name, "replacement"), /Invalid SDK output path/);
+    }
+    fs.symlinkSync(sibling, path.join(output, "runtime"), "junction");
+    fs.linkSync(target, path.join(output, "linked.ts"));
+    assert.throws(() => generator.writeFile("runtime/keep.ts", "replacement"), /Unsafe SDK output directory/);
+    assert.throws(() => generator.writeFile("linked.ts", "replacement"), /Unsafe SDK output file/);
+    assert.equal(fs.readFileSync(target, "utf8"), "original");
+});
+
+test("layout serialization distinguishes bigint literals from strings and escaped quotes", () => {
+    const { OriginalFormatContractGenerator } = require("../src/generator/original-format-generator");
+    const [contract] = new AbiConverter().convert(token).contracts;
+    contract.user_variable_positions[0].offset = -5n;
+    for (const text of ['quoted "123n', "5n", "-5n", "0n", "0005n"]) {
+        contract.functions[0].state_mutability = text;
+        const source = new OriginalFormatContractGenerator(contract).generate();
+        assert.ok(source.includes('"state_mutability":' + JSON.stringify(text)));
+        assert.ok(source.includes('"offset":-5n'));
+    }
+});
+
+test("reserved property names survive generation without becoming invalid bindings", async t => {
+    const dir = fs.mkdtempSync(path.join(__dirname, ".generated-"));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const abi = structuredClone(token);
+    abi.contract.name = "KeywordExample";
+    abi.contract.methods[1].name = "require";
+    abi.contract.state[1].name = "Promise";
+    abi.types[0].fields[1].name = "globalThis";
+    abi.types[0].fields[2].name = "exports";
+    abi.contract.methods[0].name = "default";
+    abi.contract.methods[0].inputs[0].name = "class";
+    abi.contract.state[0].name = "export";
+    abi.types[0].fields[0].name = "return";
+    const file = path.join(dir, "abi.json");
+    fs.writeFileSync(file, JSON.stringify(abi));
+    await new SDKGenerator(dir).generateFromAbiFile(file);
+    // CommonJS binding conflicts are only diagnosed when TypeScript emits JavaScript.
+    execFileSync(process.execPath, [require.resolve("typescript/bin/tsc"), "-p", dir, "--noEmit", "false"], { stdio: "inherit" });
+    const bindings = require(path.join(dir, "KeywordExample.js"));
+    const event = new bindings[abi.types[0].name](1n, 2n, 3n);
+    assert.equal(event.return, 1n);
+    assert.deepEqual(event.toFelts(), [1n, 2n, 3n]);
+    const prototype = bindings.KeywordExample.prototype;
+    for (const key of ["default", "export", "require", "Promise"]) assert.equal(typeof Object.getOwnPropertyDescriptor(prototype, key).get, "function");
+});
