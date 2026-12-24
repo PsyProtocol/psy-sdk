@@ -15,8 +15,27 @@ pub(crate) fn parse_and_verify_rpc_config(
             binary_network: psy_config::network_constants::CURRENT_NETWORK,
         });
     }
+    ensure_usable_endpoints(&rpc_config)?;
     ensure_current_asset_registry(&rpc_config)?;
     Ok(rpc_config)
+}
+
+/// `RpcProvider` asserts these. In WASM a failed assertion traps and the caller's promise never settles.
+fn ensure_usable_endpoints(config: &NetworkConfig<GoldilocksField>) -> Result<(), psy_config::ConfigError> {
+    let problem = if config.users_per_realm == 0 {
+        "users_per_realm is zero"
+    } else if config.realm_configs.is_empty() {
+        "realm_configs is empty"
+    } else if config.coordinator_configs.is_empty() {
+        "coordinator_configs is empty"
+    } else if config.realm_configs.iter().any(|realm| realm.rpc_url.is_empty()) {
+        "a realm has no rpc_url"
+    } else if config.coordinator_configs.iter().any(|coordinator| coordinator.rpc_url.is_empty()) {
+        "a coordinator has no rpc_url"
+    } else {
+        return Ok(());
+    };
+    Err(psy_config::ConfigError::InvalidConfig(format!("unusable network config: {problem}")))
 }
 
 /// The magic does not change at an in-place upgrade. A genesis section from before the asset
@@ -97,6 +116,23 @@ mod tests {
             parse_and_verify_rpc_config(&bad_json),
             Err(psy_config::ConfigError::InvalidConfig(_))
         ));
+    }
+
+    #[test]
+    fn a_config_without_usable_endpoints_is_refused() {
+        let magic = format!("{:#018X}", psy_config::network_constants::PSY_NETWORK_MAGIC);
+        for (path, value, reason) in [
+            ("/users_per_realm", serde_json::json!(0), "users_per_realm is zero"),
+            ("/realm_configs", serde_json::json!([]), "realm_configs is empty"),
+            ("/coordinator_configs", serde_json::json!([]), "coordinator_configs is empty"),
+            ("/realm_configs/0/rpc_url", serde_json::json!([]), "a realm has no rpc_url"),
+            ("/coordinator_configs/0/rpc_url", serde_json::json!([]), "a coordinator has no rpc_url"),
+        ] {
+            let mut config: serde_json::Value = serde_json::from_str(&sample_rpc_config_json(&magic)).unwrap();
+            *config.pointer_mut(path).unwrap() = value;
+            let error = parse_and_verify_rpc_config(&config.to_string()).map(|_| ()).expect_err(path);
+            assert!(error.to_string().contains(reason), "{path}: {error}");
+        }
     }
 
     #[test]

@@ -38,6 +38,16 @@ test("IDs that would be truncated or rounded are refused before the WASM call", 
     expect(readAssetJson).not.toHaveBeenCalled();
 });
 
+test("values that are not numbers are refused instead of becoming asset 0 or 1", async () => {
+    const request = { checkpointId: 500001, checkpointTreeRoot, assetId: 4 };
+    for (const wrong of ["", " ", [], true, "0x10", "4", "abc", null, undefined] as never[]) {
+        for (const field of [{ assetId: wrong }, { checkpointId: wrong }, { chainIndexes: [wrong] }]) {
+            await expect(readAsset(config, { ...request, ...field })).rejects.toMatchObject({ code: "INVALID_ARGUMENT" });
+        }
+    }
+    expect(readAssetJson).not.toHaveBeenCalled();
+});
+
 test("a refused proof or registry is reported with its reason", async () => {
     const reason = "ProtocolConfig has no asset registry entry at checkpoint 411171";
     jest.mocked(readAssetJson).mockRejectedValue(new Error(reason));

@@ -39,8 +39,9 @@ export interface AssetRead {
 }
 
 function integer(name: string, value: Felt, limit: bigint): bigint {
-    if (typeof value === "number" && !Number.isSafeInteger(value)) {
-        throw new PsyError("INVALID_ARGUMENT", `${name} ${value} is not an exact integer`);
+    // BigInt() alone reads "" as 0 and true as 1.
+    if (typeof value !== "bigint" && !Number.isSafeInteger(value)) {
+        throw new PsyError("INVALID_ARGUMENT", `${name} ${String(value)} is not an exact integer`);
     }
     const exact = BigInt(value);
     if (exact < 0n || exact >= limit) throw new PsyError("INVALID_ARGUMENT", `${name} ${value} is out of range`);
