@@ -578,6 +578,10 @@ export class PsyWasmConstantsProvider {
         this._cache = null;
     }
 
+    static get checkpointTreeHeight(): number {
+        return WasmConstants.checkpoint_tree_height;
+    }
+
     static get globalUserTreeHeight(): number {
         return WasmConstants.global_user_tree_height;
     }
@@ -596,6 +600,30 @@ export class PsyWasmConstantsProvider {
 
     static get usersPerRealm(): bigint {
         return WasmConstants.users_per_realm;
+    }
+
+    static get globalContractTreeHeight(): number {
+        return WasmConstants.global_contract_tree_height;
+    }
+
+    static get contractFunctionTreeHeight(): number {
+        return WasmConstants.contract_function_tree_height;
+    }
+
+    static get maxContractStateTreeHeight(): number {
+        return WasmConstants.max_contract_state_tree_height;
+    }
+
+    static get globalDepositTreeHeight(): number {
+        return WasmConstants.global_deposit_tree_height;
+    }
+
+    static get globalWithdrawalTreeHeight(): number {
+        return WasmConstants.global_withdrawal_tree_height;
+    }
+
+    static get globalUserEventTreeHeight(): number {
+        return WasmConstants.global_user_event_tree_height;
     }
 
     static get nativeCurrency(): string {

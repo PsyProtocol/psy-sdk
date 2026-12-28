@@ -305,6 +305,11 @@ pub struct WasmConstants;
 #[wasm_bindgen]
 impl WasmConstants {
     #[wasm_bindgen(getter)]
+    pub fn checkpoint_tree_height() -> u8 {
+        psy_config::network_constants::CHECKPOINT_TREE_HEIGHT
+    }
+
+    #[wasm_bindgen(getter)]
     pub fn global_user_tree_height() -> u8 {
         psy_config::network_constants::GLOBAL_USER_TREE_HEIGHT
     }
@@ -327,6 +332,36 @@ impl WasmConstants {
     #[wasm_bindgen(getter)]
     pub fn users_per_realm() -> u64 {
         psy_config::network_constants::USERS_PER_REALM
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn global_contract_tree_height() -> u8 {
+        psy_config::network_constants::GLOBAL_CONTRACT_TREE_HEIGHT
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn contract_function_tree_height() -> u8 {
+        psy_config::network_constants::CONTRACT_FUNCTION_TREE_HEIGHT
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn max_contract_state_tree_height() -> u8 {
+        psy_config::network_constants::MAX_CONTRACT_STATE_TREE_HEIGHT
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn global_deposit_tree_height() -> u8 {
+        psy_config::network_constants::GLOBAL_DEPOSIT_TREE_HEIGHT
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn global_withdrawal_tree_height() -> u8 {
+        psy_config::network_constants::GLOBAL_WITHDRAWAL_TREE_HEIGHT
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn global_user_event_tree_height() -> u8 {
+        psy_config::network_constants::GLOBAL_USER_EVENT_TREE_HEIGHT
     }
 
     #[wasm_bindgen(getter)]
@@ -390,23 +425,7 @@ impl WasmConstants {
     /// Get all constants as a JSON string for easier JS consumption
     #[wasm_bindgen(js_name = getAllConstants)]
     pub fn get_all_constants() -> Result<String, JsValue> {
-        // Read the generated JSON constants file
-        let constants_json = serde_json::to_string_pretty(&serde_json::json!({
-            "realm_rpc_urls": Self::realm_rpc_urls(),
-            "coordinator_rpc_url": Self::coordinator_rpc_url(),
-            "psy_network_magic": psy_config::network_constants::PSY_NETWORK_MAGIC,
-            "guta_rewards_tree_max_height": psy_common::job::id::GUTA_REWARDS_TREE_MAX_HEIGHT,
-            "ups_session_proof_tree_height": psy_config::network_constants::UPS_SESSION_PROOF_TREE_HEIGHT,
-            "ups_circuit_whitelist_tree_height": psy_config::network_constants::UPS_CIRCUIT_WHITELIST_TREE_HEIGHT,
-            "realm_user_tree_height": psy_config::network_constants::REALM_USER_TREE_HEIGHT,
-            "max_contract_state_tree_height": psy_config::network_constants::MAX_CONTRACT_STATE_TREE_HEIGHT,
-            "token_contract_state_tree_height": psy_config::network_constants::TOKEN_CONTRACT_STATE_TREE_HEIGHT,
-            "token_contract_id": psy_config::network_constants::TOKEN_CONTRACT_ID,
-            "users_per_realm": psy_config::network_constants::USERS_PER_REALM,
-            "default_user_state_tree_root_u64": psy_config::network_constants::DEFAULT_USER_STATE_TREE_ROOT_U64
-        }))
-        .map_err(|e| JsValue::from_str(&e.to_string()))?;
-        Ok(constants_json.to_string())
+        crate::build_all_constants_json().map_err(|e| JsValue::from_str(&e.to_string()))
     }
 }
 

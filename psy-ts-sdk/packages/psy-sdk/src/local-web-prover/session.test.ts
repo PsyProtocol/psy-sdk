@@ -1,4 +1,4 @@
-import { PsyWasmWebProverProvider } from "./provider";
+import { PsyWasmConstantsProvider, PsyWasmWebProverProvider } from "./provider";
 import { preloadProver } from "./init";
 import { WasmConstants, WasmRpcServer } from "./psy_prover";
 
@@ -10,6 +10,17 @@ jest.mock("./init", () => ({ preloadProver: jest.fn(async () => undefined) }));
 jest.mock("./psy_prover", () => ({
     deriveBuiltinPublicKeyHash: jest.fn(() => "offline"),
     WasmConstants: {
+        checkpoint_tree_height: 32,
+        global_user_tree_height: 32,
+        coordinator_user_tree_height: 12,
+        realm_user_tree_height: 20,
+        group_realm_height: 1,
+        global_contract_tree_height: 24,
+        contract_function_tree_height: 16,
+        max_contract_state_tree_height: 32,
+        global_deposit_tree_height: 32,
+        global_withdrawal_tree_height: 32,
+        global_user_event_tree_height: 24,
         getAllConstants: jest.fn(() => `{"psy_network_magic": ${BigInt("0x1337CF514544CF69").toString()}}`),
     },
     WasmRpcServer: jest.fn((json: string) => ({ json, free: jest.fn() })),
@@ -99,4 +110,18 @@ test("WASM pre-storage refusal preserves the structured rejection", async () => 
     await provider.runWasmServerCall(server => { server.submit_endcap_job_json = jest.fn().mockRejectedValue(rejection); });
     await expect(provider.submitEndcapJob("{}", "{}")).rejects.toMatchObject({ code: "TRANSACTION_REJECTED", cause: rejection });
     await provider.destroy();
+});
+
+test("PsyWasmConstantsProvider exposes protocol tree heights from WasmConstants", () => {
+    expect(PsyWasmConstantsProvider.checkpointTreeHeight).toBe(32);
+    expect(PsyWasmConstantsProvider.globalUserTreeHeight).toBe(32);
+    expect(PsyWasmConstantsProvider.coordinatorUserTreeHeight).toBe(12);
+    expect(PsyWasmConstantsProvider.realmUserTreeHeight).toBe(20);
+    expect(PsyWasmConstantsProvider.groupRealmHeight).toBe(1);
+    expect(PsyWasmConstantsProvider.globalContractTreeHeight).toBe(24);
+    expect(PsyWasmConstantsProvider.contractFunctionTreeHeight).toBe(16);
+    expect(PsyWasmConstantsProvider.maxContractStateTreeHeight).toBe(32);
+    expect(PsyWasmConstantsProvider.globalDepositTreeHeight).toBe(32);
+    expect(PsyWasmConstantsProvider.globalWithdrawalTreeHeight).toBe(32);
+    expect(PsyWasmConstantsProvider.globalUserEventTreeHeight).toBe(24);
 });

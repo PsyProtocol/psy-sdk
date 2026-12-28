@@ -44,14 +44,21 @@ export class WasmConstants {
      * Get all constants as a JSON string for easier JS consumption
      */
     static getAllConstants(): string;
+    static readonly checkpoint_tree_height: number;
     static readonly config_path: string;
+    static readonly contract_function_tree_height: number;
     static readonly coordinator_rpc_url: string;
     static readonly coordinator_user_tree_height: number;
     static readonly current_network: string;
     static readonly deploy_contract_fee: bigint;
+    static readonly global_contract_tree_height: number;
+    static readonly global_deposit_tree_height: number;
+    static readonly global_user_event_tree_height: number;
     static readonly global_user_tree_height: number;
+    static readonly global_withdrawal_tree_height: number;
     static readonly group_realm_height: number;
     static readonly guta_fee: bigint;
+    static readonly max_contract_state_tree_height: number;
     static readonly native_currency: string;
     static readonly native_currency_decimal: number;
     static readonly native_currency_name: string;
