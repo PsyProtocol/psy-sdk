@@ -9,15 +9,23 @@ describe('config: presets', () => {
   test('testnet preset resolves with derived urls', () => {
     const net = resolveNetworkDefinition('testnet')
     expect(net.name).toBe('testnet')
+    expect(testnet.psy.magic).toBe('0x1337CF514544CF69')
+    expect(net.psy.magic).toBe('0x1337CF514544CF69')
     expect(net.l1.chainId).toBe(11155111)
     expect(net.urls.coordinator).toMatch(/^https?:\/\//)
     expect(net.urls.realm(0)).toMatch(/^https?:\/\//)
+    expect(net.psy.prove_proxy_url).toEqual(['https://prove-stg.psy-protocol.xyz'])
+    expect(net.urls.proveProxy).toBe('https://prove-stg.psy-protocol.xyz')
+    expect(net.urls.proveProxy).not.toContain('127.0.0.1')
+    expect(net.psy.system_prove_proxy_url).toEqual(['https://prove-stg.psy-protocol.xyz'])
     expect(net.l1.chain.routerAddress).toMatch(/^0x[0-9a-fA-F]{40}$/)
     expect(net.l1.chain.bridgeAddress).toMatch(/^0x[0-9a-fA-F]{40}$/)
   })
 
   test('localhost preset resolves (chainId 31337)', () => {
     const net = resolveNetworkDefinition('localhost')
+    expect(net.psy.magic).toBe('0x1337CF514544CF69')
+    expect(net.psy.system_prove_proxy_url).toEqual(['http://127.0.0.1:9999'])
     expect(net.l1.chainId).toBe(31337)
     expect(net.urls.realm(1)).toBeTruthy()
     expect('indexer' in net.urls).toBe(false)

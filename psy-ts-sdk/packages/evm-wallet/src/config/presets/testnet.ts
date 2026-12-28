@@ -1,9 +1,9 @@
 /**
  * GENERATED preset — do not edit by hand.
- * Source: parth-generic-v1 client_prover/config.json networks.sepolia
+ * Source: psy-genesis/config.json networks.testnet
  *       + psy-contracts/deployments/sepolia/deployed-contracts.json
  *       (generatedAt: 2026-06-02T08:13:52Z)
- * Regenerate: node scripts/gen-presets.mjs [/path/to/parth-generic-v1]
+ * Regenerate: node scripts/gen-presets.mjs [path/to/psy-genesis/config.json] [path/to/deployments]
  * Live consumers can always pass fresher values via createPsyWallet overrides.
  */
 import type { PsyNetworkDefinition } from '../types'
@@ -11,7 +11,7 @@ import type { PsyNetworkDefinition } from '../types'
 export const testnet: PsyNetworkDefinition = {
   "name": "testnet",
   "psy": {
-    "magic": "0x1337CF514544C169",
+    "magic": "0x1337CF514544CF69",
     "users_per_realm": 1048576,
     "global_user_tree_height": 32,
     "realm_user_tree_height": 20,
@@ -39,7 +39,10 @@ export const testnet: PsyNetworkDefinition = {
       }
     ],
     "prove_proxy_url": [
-      "http://127.0.0.1:9999"
+      "https://prove-stg.psy-protocol.xyz"
+    ],
+    "system_prove_proxy_url": [
+      "https://prove-stg.psy-protocol.xyz"
     ],
     "api_services_url": [
       "https://services-stg.psy-protocol.xyz"

@@ -1,9 +1,9 @@
 /**
  * GENERATED preset — do not edit by hand.
- * Source: parth-generic-v1 client_prover/config.json networks.localhost
+ * Source: psy-genesis/config.json networks.localhost
  *       + psy-contracts/deployments/localhost/deployed-contracts.json
  *       (generatedAt: 2026-07-08T17:05:04.534Z)
- * Regenerate: node scripts/gen-presets.mjs [/path/to/parth-generic-v1]
+ * Regenerate: node scripts/gen-presets.mjs [path/to/psy-genesis/config.json] [path/to/deployments]
  * Live consumers can always pass fresher values via createPsyWallet overrides.
  */
 import type { PsyNetworkDefinition } from '../types'
@@ -39,6 +39,9 @@ export const localhost: PsyNetworkDefinition = {
       }
     ],
     "prove_proxy_url": [
+      "http://127.0.0.1:9999"
+    ],
+    "system_prove_proxy_url": [
       "http://127.0.0.1:9999"
     ],
     "api_services_url": [
