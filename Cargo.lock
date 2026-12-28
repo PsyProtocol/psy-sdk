@@ -1191,7 +1191,7 @@ checksum = "6d43a04d8753f35258c91f8ec639f792891f748a1edbd759cf1dcea3382ad83c"
 [[package]]
 name = "cf_utils"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3361,7 +3361,7 @@ checksum = "a4933f3f57a8e9d9da04db23fb153356ecaf00cbd14aee46279c33dc80925c37"
 [[package]]
 name = "kvq"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "ambassador",
  "anyhow",
@@ -3369,7 +3369,7 @@ dependencies = [
  "auto_impl",
  "hex",
  "parking_lot",
- "plonky2",
+ "plonky2 1.1.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f)",
  "serde",
  "tokio",
  "uuid 1.24.0",
@@ -3793,7 +3793,7 @@ dependencies = [
 [[package]]
 name = "parth_common"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3818,7 +3818,7 @@ dependencies = [
 [[package]]
 name = "parth_core"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3832,8 +3832,8 @@ dependencies = [
  "hex-literal",
  "num-traits",
  "pderive",
- "plonky2",
- "plonky2_field",
+ "plonky2 1.1.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f)",
+ "plonky2_field 1.0.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f)",
  "postcard",
  "pser",
  "psy_io",
@@ -3853,7 +3853,7 @@ dependencies = [
 [[package]]
 name = "parth_crypto"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "anyhow",
  "parth_core",
@@ -3892,7 +3892,7 @@ dependencies = [
 [[package]]
 name = "pderive"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3980,7 +3980,7 @@ checksum = "19f132c84eca552bf34cab8ec81f1c1dcc229b811638f9d283dceabe58c5569e"
 [[package]]
 name = "plonky2"
 version = "1.1.0"
-source = "git+https://www.github.com/psyprotocol/plonky2-hwa?rev=6b59d1a8d63f9779dbd6cc153990c2918c5cf94e#6b59d1a8d63f9779dbd6cc153990c2918c5cf94e"
+source = "git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f#043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f"
 dependencies = [
  "ahash",
  "anyhow",
@@ -3991,9 +3991,9 @@ dependencies = [
  "keccak-hash",
  "log",
  "num",
- "plonky2_field",
- "plonky2_maybe_rayon",
- "plonky2_util",
+ "plonky2_field 1.0.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f)",
+ "plonky2_maybe_rayon 1.0.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f)",
+ "plonky2_util 1.0.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f)",
  "rand 0.8.7",
  "rand_chacha 0.3.1",
  "rkyv",
@@ -4006,15 +4006,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "plonky2"
+version = "1.1.0"
+source = "git+https://www.github.com/psyprotocol/plonky2-hwa?rev=6b59d1a8d63f9779dbd6cc153990c2918c5cf94e#6b59d1a8d63f9779dbd6cc153990c2918c5cf94e"
+dependencies = [
+ "ahash",
+ "anyhow",
+ "getrandom 0.2.17",
+ "hashbrown 0.14.5",
+ "itertools 0.11.0",
+ "keccak-hash",
+ "log",
+ "num",
+ "plonky2_field 1.0.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=6b59d1a8d63f9779dbd6cc153990c2918c5cf94e)",
+ "plonky2_maybe_rayon 1.0.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=6b59d1a8d63f9779dbd6cc153990c2918c5cf94e)",
+ "plonky2_util 1.0.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=6b59d1a8d63f9779dbd6cc153990c2918c5cf94e)",
+ "rand 0.8.7",
+ "rand_chacha 0.3.1",
+ "serde",
+ "speedy",
+ "static_assertions",
+ "ts-rs",
+ "unroll",
+ "web-time",
+]
+
+[[package]]
 name = "plonky2_field"
 version = "1.0.0"
-source = "git+https://www.github.com/psyprotocol/plonky2-hwa?rev=6b59d1a8d63f9779dbd6cc153990c2918c5cf94e#6b59d1a8d63f9779dbd6cc153990c2918c5cf94e"
+source = "git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f#043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f"
 dependencies = [
  "anyhow",
  "bytemuck",
  "itertools 0.11.0",
  "num",
- "plonky2_util",
+ "plonky2_util 1.0.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f)",
  "rand 0.8.7",
  "rkyv",
  "serde",
@@ -4025,12 +4051,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "plonky2_field"
+version = "1.0.0"
+source = "git+https://www.github.com/psyprotocol/plonky2-hwa?rev=6b59d1a8d63f9779dbd6cc153990c2918c5cf94e#6b59d1a8d63f9779dbd6cc153990c2918c5cf94e"
+dependencies = [
+ "anyhow",
+ "itertools 0.11.0",
+ "num",
+ "plonky2_util 1.0.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=6b59d1a8d63f9779dbd6cc153990c2918c5cf94e)",
+ "rand 0.8.7",
+ "serde",
+ "speedy",
+ "static_assertions",
+ "ts-rs",
+ "unroll",
+]
+
+[[package]]
+name = "plonky2_maybe_rayon"
+version = "1.0.0"
+source = "git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f#043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f"
+dependencies = [
+ "rayon",
+]
+
+[[package]]
 name = "plonky2_maybe_rayon"
 version = "1.0.0"
 source = "git+https://www.github.com/psyprotocol/plonky2-hwa?rev=6b59d1a8d63f9779dbd6cc153990c2918c5cf94e#6b59d1a8d63f9779dbd6cc153990c2918c5cf94e"
 dependencies = [
  "rayon",
 ]
+
+[[package]]
+name = "plonky2_util"
+version = "1.0.0"
+source = "git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f#043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f"
 
 [[package]]
 name = "plonky2_util"
@@ -4176,7 +4232,7 @@ dependencies = [
 [[package]]
 name = "pser"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "anyhow",
  "bincode",
@@ -4237,7 +4293,7 @@ dependencies = [
  "enum-as-inner",
  "indexmap 2.14.0",
  "insta",
- "plonky2",
+ "plonky2 1.1.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=6b59d1a8d63f9779dbd6cc153990c2918c5cf94e)",
  "psy-abi",
  "psy-ast",
  "psy-fmt",
@@ -4304,7 +4360,7 @@ dependencies = [
 [[package]]
 name = "psy_api_core"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4339,7 +4395,7 @@ dependencies = [
 [[package]]
 name = "psy_client_common"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4353,7 +4409,7 @@ dependencies = [
  "k256",
  "kvq",
  "libc",
- "plonky2",
+ "plonky2 1.1.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f)",
  "psy_core",
  "rand 0.8.7",
  "serde",
@@ -4373,7 +4429,7 @@ dependencies = [
 [[package]]
 name = "psy_client_data"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4384,7 +4440,7 @@ dependencies = [
  "indexmap 2.14.0",
  "kvq",
  "maybe-async",
- "plonky2",
+ "plonky2 1.1.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f)",
  "psy_client_common",
  "psy_config",
  "psy_core",
@@ -4402,7 +4458,7 @@ dependencies = [
 [[package]]
 name = "psy_common_circuit"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4417,12 +4473,13 @@ dependencies = [
  "log",
  "maybe-async",
  "num",
- "plonky2",
- "plonky2_maybe_rayon",
+ "plonky2 1.1.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f)",
+ "plonky2_maybe_rayon 1.0.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f)",
  "psy_client_common",
  "psy_client_data",
  "psy_config",
  "psy_crypto",
+ "psy_plonky2_basic_helpers",
  "psy_plonky2_common_circuits",
  "psy_vm",
  "rand 0.8.7",
@@ -4444,13 +4501,13 @@ dependencies = [
 [[package]]
 name = "psy_config"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
  "hex",
  "indexmap 2.14.0",
- "plonky2",
+ "plonky2 1.1.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f)",
  "psy_client_common",
  "serde",
  "serde_json",
@@ -4461,7 +4518,7 @@ dependencies = [
 [[package]]
 name = "psy_core"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4491,7 +4548,7 @@ dependencies = [
 [[package]]
 name = "psy_crypto"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4503,8 +4560,8 @@ dependencies = [
  "k256",
  "kvq",
  "num",
- "plonky2",
- "plonky2_maybe_rayon",
+ "plonky2 1.1.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f)",
+ "plonky2_maybe_rayon 1.0.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f)",
  "psy_client_common",
  "psy_config",
  "rand 0.8.7",
@@ -4523,7 +4580,7 @@ dependencies = [
 [[package]]
 name = "psy_data"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4565,7 +4622,7 @@ dependencies = [
 [[package]]
 name = "psy_dpn_circuit"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "alloy-primitives",
  "alloy-signer",
@@ -4588,7 +4645,7 @@ dependencies = [
  "kvq",
  "maybe-async",
  "parking_lot",
- "plonky2",
+ "plonky2 1.1.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f)",
  "psy_client_common",
  "psy_client_data",
  "psy_common_circuit",
@@ -4623,7 +4680,7 @@ dependencies = [
 [[package]]
 name = "psy_dummy_prover"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4662,7 +4719,7 @@ dependencies = [
 [[package]]
 name = "psy_io"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4676,12 +4733,12 @@ dependencies = [
 [[package]]
 name = "psy_network_circuit"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "anyhow",
  "async-trait",
  "bincode",
- "plonky2",
+ "plonky2 1.1.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f)",
  "psy_client_common",
  "psy_client_data",
  "psy_common_circuit",
@@ -4694,7 +4751,7 @@ dependencies = [
 [[package]]
 name = "psy_plonky2_basic_helpers"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4706,7 +4763,7 @@ dependencies = [
  "itertools 0.14.0",
  "parth_core",
  "parth_crypto",
- "plonky2",
+ "plonky2 1.1.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f)",
  "pser",
  "psy_core",
  "psy_data",
@@ -4725,7 +4782,7 @@ dependencies = [
 [[package]]
 name = "psy_plonky2_circuits"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4740,7 +4797,7 @@ dependencies = [
  "k256",
  "parth_common",
  "parth_core",
- "plonky2",
+ "plonky2 1.1.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f)",
  "pser",
  "psy_api_core",
  "psy_client_data",
@@ -4775,7 +4832,7 @@ dependencies = [
 [[package]]
 name = "psy_plonky2_common_circuits"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4788,7 +4845,7 @@ dependencies = [
  "hex-literal",
  "parth_common",
  "parth_core",
- "plonky2",
+ "plonky2 1.1.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f)",
  "pser",
  "psy_plonky2_basic_helpers",
  "rand 0.8.7",
@@ -4806,7 +4863,7 @@ dependencies = [
 [[package]]
 name = "psy_prover"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "alloy-primitives",
  "alloy-signer",
@@ -4834,7 +4891,7 @@ dependencies = [
  "maybe-async",
  "parking_lot",
  "parth_core",
- "plonky2",
+ "plonky2 1.1.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f)",
  "psy-abi",
  "psy-interpreter",
  "psy_client_common",
@@ -4882,7 +4939,7 @@ dependencies = [
 [[package]]
 name = "psy_provider"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "alloy-primitives",
  "alloy-signer",
@@ -4905,7 +4962,7 @@ dependencies = [
  "maybe-async",
  "parking_lot",
  "parth_core",
- "plonky2",
+ "plonky2 1.1.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f)",
  "psy_client_common",
  "psy_client_data",
  "psy_common_circuit",
@@ -4945,7 +5002,7 @@ dependencies = [
  "console_error_panic_hook",
  "getrandom 0.3.4",
  "js-sys",
- "plonky2",
+ "plonky2 1.1.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f)",
  "psy_client_common",
  "psy_client_data",
  "psy_common_circuit",
@@ -4971,7 +5028,7 @@ dependencies = [
 [[package]]
 name = "psy_serialize"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -4982,7 +5039,7 @@ dependencies = [
 [[package]]
 name = "psy_ups_circuit"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "alloy-primitives",
  "alloy-signer",
@@ -5003,7 +5060,7 @@ dependencies = [
  "kvq",
  "maybe-async",
  "parking_lot",
- "plonky2",
+ "plonky2 1.1.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f)",
  "psy_client_common",
  "psy_client_data",
  "psy_common_circuit",
@@ -5017,6 +5074,7 @@ dependencies = [
  "rayon",
  "reqwest",
  "rpassword",
+ "scopeguard",
  "secp256k1 0.31.1",
  "serde",
  "serde_cbor",
@@ -5036,7 +5094,7 @@ dependencies = [
 [[package]]
 name = "psy_vm"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5046,13 +5104,14 @@ dependencies = [
  "kvq",
  "maybe-async",
  "parth_core",
- "plonky2",
+ "plonky2 1.1.0 (git+https://www.github.com/psyprotocol/plonky2-hwa?rev=043f2b4cb8b489c2ad0e42e69fe7c0a1c79aae9f)",
  "psy_client_common",
  "psy_client_data",
  "psy_config",
  "psy_core",
  "psy_crypto",
  "psy_data",
+ "scopeguard",
  "serde",
  "serde_cbor",
  "serde_json",
@@ -5066,7 +5125,7 @@ dependencies = [
 [[package]]
 name = "psy_worker_core"
 version = "0.1.0"
-source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=d6adac6ec90e44a88449feba2b0d3594a0941585#d6adac6ec90e44a88449feba2b0d3594a0941585"
+source = "git+https://www.github.com/PsyProtocol/psy-node.git?rev=51fd4e8ae47aded4373033ad9d7025442dc1df64#51fd4e8ae47aded4373033ad9d7025442dc1df64"
 dependencies = [
  "anyhow",
  "async-trait",
