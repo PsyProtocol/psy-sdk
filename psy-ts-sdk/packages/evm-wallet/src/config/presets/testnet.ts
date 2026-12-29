@@ -11,7 +11,7 @@ import type { PsyNetworkDefinition } from '../types'
 export const testnet: PsyNetworkDefinition = {
   "name": "testnet",
   "psy": {
-    "magic": "0x1337CF514544CF69",
+    "magic": "0x1337CF514544C169",
     "users_per_realm": 1048576,
     "global_user_tree_height": 32,
     "realm_user_tree_height": 20,

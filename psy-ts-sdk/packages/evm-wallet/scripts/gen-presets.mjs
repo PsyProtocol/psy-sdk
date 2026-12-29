@@ -20,8 +20,21 @@ const deploymentsDir = resolve(
 
 const config = JSON.parse(readFileSync(configPath, 'utf8'))
 
-const KNOWN_BAD_MAGICS = new Set(['0X1337CF514544C169'])
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]'])
+
+const seenNetworkMagics = new Map()
+for (const [netName, netCfg] of Object.entries(config.networks ?? {})) {
+  const rawMagic = netCfg?.magic
+  if (typeof rawMagic !== 'string' || !/^0x[0-9a-fA-F]{16}$/.test(rawMagic)) {
+    throw new Error(`networks.${netName}.magic must be a 16-hex-digit 0x string, got: ${String(rawMagic)}`)
+  }
+  const normalized = rawMagic.toUpperCase()
+  const existing = seenNetworkMagics.get(normalized)
+  if (existing) {
+    throw new Error(`duplicate network magic ${rawMagic} shared by '${existing}' and '${netName}' in ${configPath}`)
+  }
+  seenNetworkMagics.set(normalized, netName)
+}
 
 const TARGETS = [
   {
@@ -77,9 +90,6 @@ const outputs = TARGETS.map((target) => {
   }
   if (typeof psy.magic !== 'string' || !/^0x[0-9a-fA-F]{16}$/.test(psy.magic)) {
     throw new Error(`networks.${network}.magic must be a 16-hex-digit 0x string, got: ${String(psy.magic)}`)
-  }
-  if (KNOWN_BAD_MAGICS.has(psy.magic.toUpperCase())) {
-    throw new Error(`networks.${network}.magic uses known invalid value ${psy.magic}`)
   }
   if (toUrlList(psy.prove_proxy_url).length === 0) {
     throw new Error(`networks.${network}.prove_proxy_url must not be empty`)

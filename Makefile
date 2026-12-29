@@ -11,8 +11,8 @@ build-fast: export PSY_WASM_BROTLI_FAST = 1
 build-fast: export PSY_WASM_INCREMENTAL = 1
 build-fast: build
 
-# WASM 的 magic 来自编译期选中的阶段。localhost 与 testnet 同 magic，
-# 所以这里出的包两个阶段通用；mainnet 需要单独出包。
+# Each stage has its own compile-time network magic (localhost=CF69, testnet=C169, mainnet=C069),
+# so WASM bundles must be built with the target PSY_NETWORK.
 PSY_NETWORK ?= testnet
 export PSY_NETWORK
 

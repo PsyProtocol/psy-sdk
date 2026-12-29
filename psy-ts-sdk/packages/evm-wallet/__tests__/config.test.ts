@@ -9,8 +9,9 @@ describe('config: presets', () => {
   test('testnet preset resolves with derived urls', () => {
     const net = resolveNetworkDefinition('testnet')
     expect(net.name).toBe('testnet')
-    expect(testnet.psy.magic).toBe('0x1337CF514544CF69')
-    expect(net.psy.magic).toBe('0x1337CF514544CF69')
+    expect(testnet.psy.magic).toBe('0x1337CF514544C169')
+    expect(net.psy.magic).toBe('0x1337CF514544C169')
+    expect(testnet.psy.magic).not.toBe(localhost.psy.magic)
     expect(net.l1.chainId).toBe(11155111)
     expect(net.urls.coordinator).toMatch(/^https?:\/\//)
     expect(net.urls.realm(0)).toMatch(/^https?:\/\//)
