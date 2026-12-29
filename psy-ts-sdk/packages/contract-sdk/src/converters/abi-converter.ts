@@ -16,6 +16,47 @@ import type {
     VariablePosition,
 } from "../types/abi-format";
 
+// Keep the $ prefix available for generated runtime aliases.
+export function abiIdentifier(name: string): string {
+    if (typeof name !== "string" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+        throw new Error("Invalid ABI identifier: " + (typeof name === "string" ? JSON.stringify(name) : typeof name));
+    }
+    return name;
+}
+
+// Class declarations are strict-mode bindings and also introduce a type name.
+// Property names (including method and state getters) do not have these restrictions.
+const reservedBindings = new Set((
+    "arguments eval await break case catch class const continue debugger default delete do else enum export extends " +
+    "false finally for function if implements import in instanceof interface let new null package private protected " +
+    "public return static super switch this throw true try typeof var void while with yield"
+).split(" "));
+const reservedTypes = new Set(["any", "bigint", "boolean", "never", "number", "object", "string", "symbol", "undefined", "unknown"]);
+
+// Generated classes share module scope with runtime globals and CommonJS bindings.
+const moduleBindings = new Set(["globalThis", "Promise", "exports", "require"]);
+
+export function abiClassName(name: string): string {
+    abiIdentifier(name);
+    if (reservedBindings.has(name) || reservedTypes.has(name) || moduleBindings.has(name)) {
+        throw new Error("Invalid ABI identifier: reserved class name " + name);
+    }
+    return name;
+}
+
+// Keep the original ABI name for lookups, but use a legal local binding in signatures.
+export function abiParameterName(name: string): string {
+    abiIdentifier(name);
+    return reservedBindings.has(name) || name === "constructor" ? "$" + name : name;
+}
+
+export function abiSize(value: number | bigint): string {
+    if ((typeof value !== "bigint" && !Number.isSafeInteger(value)) || value < 0) {
+        throw new Error("Invalid ABI size");
+    }
+    return String(value);
+}
+
 const mapNames: Record<MapKind, string> = {
     contract_hash_map: "ContractHashMap",
     map: "Map",
@@ -63,17 +104,19 @@ class ContractLayoutBuilder {
     private nextId = 0;
 
     constructor(private readonly abi: AbiInput) {
+        abiClassName(abi.contract.name);
         for (const name of ["Felt", "Bool", "u32", "Hash", "Address", "U64", "U128", "U256"]) this.register(name);
         for (const struct of abi.types) {
-            this.register(struct.name);
+            this.register(abiClassName(struct.name));
             this.structs.set(struct.name, struct);
         }
         for (const struct of abi.types) {
-            for (const field of struct.fields) this.registerArrays(field.type);
+            for (const field of struct.fields) this.registerField(field);
         }
-        for (const field of abi.contract.state) this.registerArrays(field.type);
+        for (const field of abi.contract.state) this.registerField(field);
         for (const method of abi.contract.methods) {
-            for (const param of [...method.inputs, ...method.outputs]) this.registerArrays(param.type);
+            abiIdentifier(method.name);
+            for (const param of [...method.inputs, ...method.outputs]) this.registerField(param);
         }
     }
 
@@ -82,14 +125,35 @@ class ContractLayoutBuilder {
         return this.ids.get(name)!;
     }
 
-    private registerArrays(ref: TypeRef): void {
-        if (ref.kind === "array") {
-            if (ref.item.kind === "primitive" || ref.item.kind === "struct") this.register(typeName(ref.item));
-            this.register(typeName(ref));
-            this.registerArrays(ref.item);
-        } else if (ref.kind === "map") {
-            this.registerArrays(ref.key);
-            this.registerArrays(ref.value);
+    private registerField(field: AbiParam): void {
+        abiIdentifier(field.name);
+        this.validateAndRegisterArrays(field.type);
+    }
+
+    private validateAndRegisterArrays(ref: TypeRef): void {
+        switch (ref.kind) {
+            case "primitive":
+                abiIdentifier(ref.name);
+                break;
+            case "struct":
+                abiClassName(ref.name);
+                break;
+            case "array":
+                abiSize(ref.length);
+                if (ref.item.kind === "primitive" || ref.item.kind === "struct") this.register(typeName(ref.item));
+                this.register(typeName(ref));
+                this.validateAndRegisterArrays(ref.item);
+                break;
+            case "map":
+                if (typeof ref.map_kind !== "string" || !Object.prototype.hasOwnProperty.call(mapNames, ref.map_kind)) {
+                    throw new Error("Invalid ABI map kind");
+                }
+                abiSize(ref.capacity);
+                this.validateAndRegisterArrays(ref.key);
+                this.validateAndRegisterArrays(ref.value);
+                break;
+            default:
+                throw new Error("Invalid ABI type");
         }
     }
 

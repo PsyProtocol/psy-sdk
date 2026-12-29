@@ -797,7 +797,7 @@ The default build removes the WASM `name` section with `wasm-tools` and emits st
 
 `pnpm --filter @psy-protocol/psy-sdk run build` in `psy-ts-sdk` checks Rust dependencies with Cargo on every build. Node.js and browsers share the web bindings. The build reuses unchanged bindings and Brotli output across `dist` cleans. Delete `psy-ts-sdk/packages/psy-sdk/.cache/psy-wasm` to regenerate both on the next build. This leaves Cargo’s own cache intact. For frequent Rust edits, see [incremental Rust builds](psy-ts-sdk/LOCAL_DEVELOPMENT.md#incremental-rust-builds).
 
-Use `PSY_WASM_DEBUG=1` to retain symbol names or `PSY_WASM_EMBED=1` to embed gzip-compressed Base64 in the respective module. `SKIP_WASM_PACK=1` reuses existing local artifacts and preserves their compiler provenance. The optional Rust `--profile wasm` enables fat LTO for benchmarks. The production build keeps the release profile.
+Use `PSY_WASM_DEBUG=1` to retain symbol names or `PSY_WASM_EMBED=1` to embed gzip-compressed Base64 in the respective module. `SKIP_WASM_PACK=1` reuses local compiler artifacts only when the raw WASM and compiler provenance match the digest cached by a successful build. After upgrading or clearing the cache, build once with `SKIP_WASM_PACK` unset to refresh the digest. The optional Rust `--profile wasm` enables fat LTO for benchmarks. The production build keeps the release profile.
 
 Native Rust applications can use a path dependency. For an application checked out alongside psy-sdk, add the following entry to the dependencies section of Cargo.toml:
 

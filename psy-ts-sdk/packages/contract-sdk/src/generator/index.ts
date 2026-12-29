@@ -1,9 +1,9 @@
 // packages/codegen/src/generator/index.ts
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from "fs";
-import { dirname, join } from "path";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, lstatSync, realpathSync } from "fs";
+import { isAbsolute, join, relative, resolve, sep } from "path";
 import { OriginalFormatContractGenerator } from "./original-format-generator";
-import { AbiConverter } from "../converters/abi-converter";
+import { AbiConverter, abiClassName } from "../converters/abi-converter";
 import { AbiInput, isAbi } from "../types/abi-format";
 import { PsyJSON } from "@psy-protocol/psy-sdk/rpc";
 
@@ -68,7 +68,7 @@ export class SDKGenerator {
             "ISigner", "IContractProvider", "IContractStateReader", "u32", "GHash", "PsyFixedArray", "ToFelts", "Decodable"]);
         const bindings: BindingExport[] = [];
         for (const contract of abi.contracts) {
-            const name: string = contract.name;
+            const name = abiClassName(contract.name);
             let module = name;
             while (moduleNames.has(module.toLowerCase())) module += ".contract";
             moduleNames.add(module.toLowerCase());
@@ -100,7 +100,7 @@ export class SDKGenerator {
     private generateIndex(bindings: BindingExport[]): string {
         const contractImports = bindings.map(({ name, module, exported }) => {
             const specifier = name === exported ? name : `${name} as ${exported}`;
-            return `export { ${specifier} } from './${module}';`;
+            return `export { ${specifier} } from ${JSON.stringify("./" + module)};`;
         }).join("\n");
 
         return `// Auto-generated index file - Do not edit manually
@@ -182,8 +182,27 @@ export function open(wallet: Wallet, contractId: Felt) {
     }
 
     private writeFile(filename: string, content: string): void {
-        const filepath = join(this.outputDir, filename);
-        mkdirSync(dirname(filepath), { recursive: true });
+        const root = realpathSync(this.outputDir);
+        const filepath = resolve(root, filename);
+        const local = relative(root, filepath);
+        if (!local || isAbsolute(local) || local === ".." || local.startsWith(".." + sep) ||
+            isAbsolute(filename) || filename.includes("\\") || filename.includes(":")) {
+            throw new Error("Invalid SDK output path");
+        }
+
+        // Check each component before creating directories or opening an existing file.
+        const parts = local.split(sep);
+        let current = root;
+        for (const [index, part] of parts.entries()) {
+            current = join(current, part);
+            const entry = lstatSync(current, { throwIfNoEntry: false });
+            if (index < parts.length - 1) {
+                if (!entry) mkdirSync(current);
+                else if (!entry.isDirectory()) throw new Error("Unsafe SDK output directory");
+            } else if (entry && (!entry.isFile() || entry.nlink !== 1)) {
+                throw new Error("Unsafe SDK output file");
+            }
+        }
         writeFileSync(filepath, content, "utf-8");
         console.log(`  📄 Written: ${filename}`);
     }

@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { writeWasmBinary, type WasmMetadata } from "./encode.js";
+import { wasmOutputPath } from "./output.js";
 import {
     assertWasmHasNoHostPaths,
     planWasmPathRemap,
@@ -28,13 +30,26 @@ function cargoWasm(cwd: string, env: NodeJS.ProcessEnv, cargoArgs: string[]): st
     throw new Error(`Cargo produced no WASM in ${cwd}`);
 }
 
-export function buildWebWasm(kind: "prover" | "compiler", root: string, dir: string): Buffer {
+export async function buildWebWasm(
+    kind: "prover" | "compiler",
+    root: string,
+    dir: string,
+    metadata: (wasm: Buffer, glue: string) => WasmMetadata | Promise<WasmMetadata>,
+): Promise<void> {
     const plan = planWasmPathRemap([root]);
     const name = `psy_${kind}`;
-    const wasm = path.join(dir, name + "_bg.wasm");
-    const cacheDir = path.resolve(dir, "../../.cache/psy-wasm");
-    const stamp = path.join(cacheDir, name + ".sha256");
-    const outputs = [wasm, ...[".js", ".d.ts", "_bg.wasm.d.ts"].map(ext => path.join(dir, name + ext))];
+    const packageDir = path.resolve(dir, "../..");
+    const moduleDir = "src/local-web-" + kind;
+    if (path.resolve(dir) !== path.join(packageDir, moduleDir)) throw new Error("Invalid WASM module directory");
+    const stamp = ".cache/psy-wasm/" + name + ".sha256";
+    const outputs = ["_bg.wasm", ".js", ".d.ts", "_bg.wasm.d.ts"].map(ext => name + ext);
+    const pending: Record<string, Buffer | string> = {};
+
+    async function publish(source: string, bytes: Buffer): Promise<void> {
+        assertWasmHasNoHostPaths(bytes, plan.forbiddenRoots);
+        const info = await metadata(bytes, path.join(source, name + ".js"));
+        writeWasmBinary(dir, bytes, info, pending);
+    }
 
     if (!process.env.SKIP_WASM_PACK) {
         const env = wasmPackEnvWithPathRemap(process.env, plan);
@@ -43,30 +58,40 @@ export function buildWebWasm(kind: "prover" | "compiler", root: string, dir: str
         if (kind === "prover" && env.PSY_WASM_INCREMENTAL === "1") {
             cargoArgs.push("--config", "profile.release.package.psy_rust_sdk.incremental=true");
         }
-        const args = ["build", "--target", "web", "--out-dir", dir, "--out-name", name,
+        const args = (outDir: string) => ["build", "--target", "web", "--out-dir", outDir, "--out-name", name,
             "--no-pack", "--release", "--no-opt", "--mode", "no-install", "--", ...cargoArgs];
         const raw = cargoWasm(cwd, env, cargoArgs);
         const key = JSON.stringify([
-            digest(raw), digest(path.join(cwd, "Cargo.toml")), args, env.PSY_NETWORK,
+            digest(raw), digest(path.join(cwd, "Cargo.toml")), args(dir), env.PSY_NETWORK,
             execFileSync("wasm-pack", ["--version"], { cwd, encoding: "utf8" }),
         ]);
-        const fingerprint = () => createHash("sha256").update(key).update(outputs.map(digest).join("")).digest("hex");
-        if (fs.existsSync(stamp) && outputs.every(file => fs.existsSync(file)) &&
-            fs.readFileSync(stamp, "utf8") === fingerprint()) {
+        const fingerprint = (hashes: string[]) => createHash("sha256").update(key).update(hashes.join("")).digest("hex");
+        const stampPath = wasmOutputPath(packageDir, stamp);
+        const template = path.resolve(dir, "../../../../../.github/templates/.gitignore.wasm");
+        if (fs.existsSync(template)) pending[moduleDir + "/.gitignore"] = fs.readFileSync(template);
+        if (fs.existsSync(stampPath) && outputs.every(file => fs.existsSync(path.join(dir, file))) &&
+            fs.readFileSync(stampPath, "utf8") === fingerprint(outputs.map(file => digest(path.join(dir, file))))) {
             console.log(`${name}: reusing web bindings`);
         } else {
             console.log(`${name}: generating web bindings`);
-            fs.rmSync(stamp, { force: true });
-            execFileSync("wasm-pack", args, { cwd, env, stdio: "inherit" });
+            // Stage under the package so Node loads the new prover glue as ESM.
+            // Keep the random directory out of the bindgen cache key.
+            const cacheDir = path.dirname(stampPath);
             fs.mkdirSync(cacheDir, { recursive: true });
-            fs.writeFileSync(stamp, fingerprint());
+            const stage = fs.mkdtempSync(path.join(cacheDir, name + "-"));
+            try {
+                execFileSync("wasm-pack", args(stage), { cwd, env, stdio: "inherit" });
+                const bindings = outputs.map(file => fs.readFileSync(path.join(stage, file)));
+                outputs.forEach((file, i) => { pending[moduleDir + "/" + file] = bindings[i]; });
+                pending[stamp] = fingerprint(bindings.map(bytes => createHash("sha256").update(bytes).digest("hex")));
+                await publish(stage, bindings[0]);
+                return;
+            } finally {
+                fs.rmSync(stage, { recursive: true, force: true });
+            }
         }
-        const template = path.resolve(dir, "../../../../../.github/templates/.gitignore.wasm");
-        if (fs.existsSync(template)) fs.copyFileSync(template, path.join(dir, ".gitignore"));
-    } else if (!fs.existsSync(wasm)) {
-        throw new Error(`SKIP_WASM_PACK set but no wasm artifact found at ${wasm}`);
+    } else if (!fs.existsSync(path.join(dir, name + "_bg.wasm"))) {
+        throw new Error(`SKIP_WASM_PACK set but no wasm artifact found for ${name}`);
     }
-    const bytes = fs.readFileSync(wasm);
-    assertWasmHasNoHostPaths(bytes, plan.forbiddenRoots);
-    return bytes;
+    await publish(dir, fs.readFileSync(path.join(dir, name + "_bg.wasm")));
 }
