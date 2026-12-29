@@ -180,7 +180,7 @@ export class WasmRpcServer {
      * Returns the submitted tx's end-user-leaf hash (hex QHashOut) once the
      * endcap is included at a later checkpoint.
      */
-    exec_shield_claim_deposit_json(pk_hash: string, token_address_u32x8_json: string, l2_token_contract_id_json: string, amount_u32x8_json: string, source_chain_index: string, deposit_index: string, deposit_root_json: string, nullifier_hash_json: string, note_commitment_json: string, deposit_proof_bincode_b64: string, random0: string, random1: string, contract_id: string, deposit_proof_fingerprint_json?: string | null): Promise<string>;
+    exec_shield_claim_deposit_json(pk_hash: string, token_address_u32x8_json: string, l2_token_contract_id_json: string, amount_u32x8_json: string, source_chain_index: string, deposit_index: string, deposit_root_json: string, nullifier_hash_json: string, note_commitment_json: string, deposit_proof_bincode_b64: string, random0: string, random1: string, contract_id: string, deposit_proof_fingerprint_json?: string | null, deposit_checkpoint_id?: string | null): Promise<string>;
     generate_batch_claim_tx_trace_json(pk_hash: string, items_json: string): Promise<string>;
     generate_tx_trace_json(pk_hash: string, call_data_json: string): Promise<string>;
     get_builtin_public_key_hash(private_key: string, sign_type: string, fingerprint?: string | null): string;
@@ -336,13 +336,15 @@ export interface InitOutput {
     readonly getSignatureCircuits: () => [number, number];
     readonly init_logging: () => void;
     readonly main: () => void;
+    readonly wasmconstants_checkpoint_tree_height: () => number;
     readonly wasmconstants_config_path: () => [number, number];
+    readonly wasmconstants_contract_function_tree_height: () => number;
     readonly wasmconstants_coordinator_rpc_url: () => [number, number];
     readonly wasmconstants_coordinator_user_tree_height: () => number;
     readonly wasmconstants_current_network: () => [number, number];
     readonly wasmconstants_deploy_contract_fee: () => bigint;
     readonly wasmconstants_getAllConstants: () => [number, number, number, number];
-    readonly wasmconstants_global_user_tree_height: () => number;
+    readonly wasmconstants_global_contract_tree_height: () => number;
     readonly wasmconstants_group_realm_height: () => number;
     readonly wasmconstants_guta_fee: () => bigint;
     readonly wasmconstants_native_currency: () => [number, number];
@@ -375,7 +377,7 @@ export interface InitOutput {
     readonly wasmrpcserver_exec_claim_with_external_proof_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number, t: number, u: number, v: number, w: number, x: number, y: number, z: number, a1: number, b1: number, c1: number) => any;
     readonly wasmrpcserver_exec_contract_call_json: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly wasmrpcserver_exec_contract_call_with_trace_json: (a: number, b: number, c: number, d: number, e: number) => any;
-    readonly wasmrpcserver_exec_shield_claim_deposit_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number, t: number, u: number, v: number, w: number, x: number, y: number, z: number, a1: number, b1: number, c1: number) => any;
+    readonly wasmrpcserver_exec_shield_claim_deposit_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number, t: number, u: number, v: number, w: number, x: number, y: number, z: number, a1: number, b1: number, c1: number, d1: number, e1: number) => any;
     readonly wasmrpcserver_generate_batch_claim_tx_trace_json: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly wasmrpcserver_generate_tx_trace_json: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly wasmrpcserver_get_builtin_public_key_hash: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
@@ -414,6 +416,11 @@ export interface InitOutput {
     readonly wasmrpcserver_submit_endcap_job_json: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly wasmrpcserver_trace_proof_job_step_indices_json: (a: number, b: number, c: number) => [number, number, number, number];
     readonly wasmpsyconfigbuilder_new: () => number;
+    readonly wasmconstants_global_deposit_tree_height: () => number;
+    readonly wasmconstants_global_user_event_tree_height: () => number;
+    readonly wasmconstants_global_user_tree_height: () => number;
+    readonly wasmconstants_global_withdrawal_tree_height: () => number;
+    readonly wasmconstants_max_contract_state_tree_height: () => number;
     readonly wasmconstants_register_user_fee: () => bigint;
     readonly __wbg_intounderlyingsink_free: (a: number, b: number) => void;
     readonly intounderlyingsink_abort: (a: number, b: any) => any;

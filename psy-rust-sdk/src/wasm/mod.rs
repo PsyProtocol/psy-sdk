@@ -759,6 +759,8 @@ impl WasmRpcServer {
             amount_u32x8: [String; 8],
             source_chain_index: String,
             deposit_index: String,
+            #[serde(default)]
+            deposit_checkpoint_id: Option<String>,
             deposit_root: [String; 4],
             deposit_proof_bincode_b64: String,
             #[serde(default)]
@@ -977,6 +979,17 @@ impl WasmRpcServer {
                         .deposit_index
                         .parse()
                         .map_err(|e: std::num::ParseIntError| JsError::new(&e.to_string()))?;
+                    let deposit_checkpoint_id: u64 = input
+                        .deposit_checkpoint_id
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .ok_or_else(|| JsError::new("claim_shield_deposit requires deposit_checkpoint_id"))?
+                        .parse()
+                        .map_err(|e: std::num::ParseIntError| JsError::new(&format!("invalid deposit_checkpoint_id: {}", e)))?;
+                    if deposit_checkpoint_id == 0 {
+                        return Err(JsError::new("deposit_checkpoint_id must be > 0"));
+                    }
                     let deposit_root = qhash_from_u64_arr(parse_u64_arr(input.deposit_root)?);
                     let random0: u64 = input
                         .random0
@@ -1113,6 +1126,7 @@ impl WasmRpcServer {
                         deposit_root,
                         note_commitment,
                         deposit_index,
+                        deposit_checkpoint_id,
                         r0: random0,
                         r1: random1,
                         proof_fingerprint,
@@ -1958,6 +1972,7 @@ impl WasmRpcServer {
         random1: &str,
         contract_id: &str,
         deposit_proof_fingerprint_json: Option<String>,
+        deposit_checkpoint_id: Option<String>,
     ) -> Result<String, JsError> {
         use base64::engine::general_purpose::STANDARD as BASE64;
         use base64::Engine;
@@ -2135,6 +2150,23 @@ impl WasmRpcServer {
         }
         let verifier_data = circuit.get_verifier_config_ref().clone();
 
+        let checkpoint_before = provider
+            .get_coordinator_latest_block_state()
+            .await
+            .map_err(|e| JsError::new(&format!("get_coordinator_latest_block_state: {}", e)))?
+            .checkpoint_id;
+
+        let deposit_checkpoint_id_val: u64 = deposit_checkpoint_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| JsError::new("exec_shield_claim_deposit_json requires deposit_checkpoint_id"))?
+            .parse()
+            .map_err(|e: std::num::ParseIntError| JsError::new(&format!("invalid deposit_checkpoint_id: {}", e)))?;
+        if deposit_checkpoint_id_val == 0 {
+            return Err(JsError::new("deposit_checkpoint_id must be > 0"));
+        }
+
         self.wallet_session
             .start_session(pk_hash)
             .await
@@ -2146,7 +2178,7 @@ impl WasmRpcServer {
             .await
             .map_err(|e| JsError::new(&format!("add_external_proof: {}", e)))?;
 
-        let mut contract_inputs = Vec::with_capacity(100);
+        let mut contract_inputs = Vec::with_capacity(106);
         contract_inputs.extend_from_slice(&qhash_to_u64x4(nullifier_hash));
         contract_inputs.extend_from_slice(&qhash_to_u64x4(shield_address));
         contract_inputs.extend(token_address.iter().map(|&v| v as u64));
@@ -2159,18 +2191,13 @@ impl WasmRpcServer {
         );
         contract_inputs.extend_from_slice(&qhash_to_u64x4(note_commitment));
         contract_inputs.push(deposit_index_val);
+        contract_inputs.push(deposit_checkpoint_id_val);
         contract_inputs.push(random0_val);
         contract_inputs.push(random1_val);
         for sibling in &proof_siblings {
             contract_inputs.extend_from_slice(sibling);
         }
         contract_inputs.push(proof_index);
-
-        let checkpoint_before = provider
-            .get_coordinator_latest_block_state()
-            .await
-            .map_err(|e| JsError::new(&format!("get_coordinator_latest_block_state: {}", e)))?
-            .checkpoint_id;
 
         self.wallet_session
             .prove_contract_call(

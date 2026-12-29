@@ -117,6 +117,7 @@ export enum DPNStateCommandType {
     GetOtherUserContractStateSlotHash = 32,
     GetOtherUserContractStateSlotSingle = 33,
     GetOtherUserContractStateSlotRange = 34,
+    GetOtherUserContractStateSlotHashAtCheckpoint = 35,
 }
 
 /**
@@ -283,6 +284,15 @@ export interface DPNStateCmdGetOtherUserContractStateSlotRange {
     contract_state_tree_height: number; // u8
 }
 
+export interface DPNStateCmdGetOtherUserContractStateSlotHashAtCheckpoint {
+    type: DPNStateCommandType.GetOtherUserContractStateSlotHashAtCheckpoint;
+    checkpoint_id: number; // u64
+    user_id: number; // u64
+    contract_id: number; // u64
+    slot_index: number; // u64
+    contract_state_tree_height: number; // u8
+}
+
 /**
  * Union type for all state commands
  */
@@ -300,7 +310,8 @@ export type DPNStateCmd =
     | DPNStateCmdGetSelfUserExternalContractStateSlotRange
     | DPNStateCmdGetOtherUserContractStateSlotHash
     | DPNStateCmdGetOtherUserContractStateSlotSingle
-    | DPNStateCmdGetOtherUserContractStateSlotRange;
+    | DPNStateCmdGetOtherUserContractStateSlotRange
+    | DPNStateCmdGetOtherUserContractStateSlotHashAtCheckpoint;
 
 /**
  * Definition of a function circuit

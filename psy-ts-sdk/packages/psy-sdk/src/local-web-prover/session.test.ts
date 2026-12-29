@@ -2,7 +2,7 @@ import { PsyWasmConstantsProvider, PsyWasmWebProverProvider } from "./provider";
 import { preloadProver } from "./init";
 import { WasmConstants, WasmRpcServer } from "./psy_prover";
 
-const TESTNET_MAGIC_HEX = "0x1337CF514544CF69";
+const TESTNET_MAGIC_HEX = "0x1337CF514544C169";
 const MAINNET_MAGIC_HEX = "0x1337CF514544C069";
 const TESTNET_MAGIC_DEC = BigInt(TESTNET_MAGIC_HEX).toString();
 
@@ -21,7 +21,7 @@ jest.mock("./psy_prover", () => ({
         global_deposit_tree_height: 32,
         global_withdrawal_tree_height: 32,
         global_user_event_tree_height: 24,
-        getAllConstants: jest.fn(() => `{"psy_network_magic": ${BigInt("0x1337CF514544CF69").toString()}}`),
+        getAllConstants: jest.fn(() => `{"psy_network_magic": ${BigInt("0x1337CF514544C169").toString()}}`),
     },
     WasmRpcServer: jest.fn((json: string) => ({ json, free: jest.fn() })),
 }));

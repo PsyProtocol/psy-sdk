@@ -9,13 +9,15 @@ export const deriveBuiltinPublicKeyHash: (a: number, b: number, c: number, d: nu
 export const getSignatureCircuits: () => [number, number];
 export const init_logging: () => void;
 export const main: () => void;
+export const wasmconstants_checkpoint_tree_height: () => number;
 export const wasmconstants_config_path: () => [number, number];
+export const wasmconstants_contract_function_tree_height: () => number;
 export const wasmconstants_coordinator_rpc_url: () => [number, number];
 export const wasmconstants_coordinator_user_tree_height: () => number;
 export const wasmconstants_current_network: () => [number, number];
 export const wasmconstants_deploy_contract_fee: () => bigint;
 export const wasmconstants_getAllConstants: () => [number, number, number, number];
-export const wasmconstants_global_user_tree_height: () => number;
+export const wasmconstants_global_contract_tree_height: () => number;
 export const wasmconstants_group_realm_height: () => number;
 export const wasmconstants_guta_fee: () => bigint;
 export const wasmconstants_native_currency: () => [number, number];
@@ -48,7 +50,7 @@ export const wasmrpcserver_exec_claim_batch_json: (a: number, b: number, c: numb
 export const wasmrpcserver_exec_claim_with_external_proof_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number, t: number, u: number, v: number, w: number, x: number, y: number, z: number, a1: number, b1: number, c1: number) => any;
 export const wasmrpcserver_exec_contract_call_json: (a: number, b: number, c: number, d: number, e: number) => any;
 export const wasmrpcserver_exec_contract_call_with_trace_json: (a: number, b: number, c: number, d: number, e: number) => any;
-export const wasmrpcserver_exec_shield_claim_deposit_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number, t: number, u: number, v: number, w: number, x: number, y: number, z: number, a1: number, b1: number, c1: number) => any;
+export const wasmrpcserver_exec_shield_claim_deposit_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number, t: number, u: number, v: number, w: number, x: number, y: number, z: number, a1: number, b1: number, c1: number, d1: number, e1: number) => any;
 export const wasmrpcserver_generate_batch_claim_tx_trace_json: (a: number, b: number, c: number, d: number, e: number) => any;
 export const wasmrpcserver_generate_tx_trace_json: (a: number, b: number, c: number, d: number, e: number) => any;
 export const wasmrpcserver_get_builtin_public_key_hash: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
@@ -87,6 +89,11 @@ export const wasmrpcserver_submit_end_cap_json: (a: number, b: number, c: number
 export const wasmrpcserver_submit_endcap_job_json: (a: number, b: number, c: number, d: number, e: number) => any;
 export const wasmrpcserver_trace_proof_job_step_indices_json: (a: number, b: number, c: number) => [number, number, number, number];
 export const wasmpsyconfigbuilder_new: () => number;
+export const wasmconstants_global_deposit_tree_height: () => number;
+export const wasmconstants_global_user_event_tree_height: () => number;
+export const wasmconstants_global_user_tree_height: () => number;
+export const wasmconstants_global_withdrawal_tree_height: () => number;
+export const wasmconstants_max_contract_state_tree_height: () => number;
 export const wasmconstants_register_user_fee: () => bigint;
 export const __wbg_intounderlyingsink_free: (a: number, b: number) => void;
 export const intounderlyingsink_abort: (a: number, b: any) => any;

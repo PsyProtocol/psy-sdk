@@ -102,6 +102,7 @@ interface DepositInclusionClaimRawBase {
     amount_u32x8: [string, string, string, string, string, string, string, string];
     source_chain_index: string;
     deposit_index: string;
+    deposit_checkpoint_id?: string;
     deposit_root: [string, string, string, string];
     deposit_proof_bincode_b64: string;
     deposit_proof_fingerprint?: [string, string, string, string];
