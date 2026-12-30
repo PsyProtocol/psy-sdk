@@ -1,4 +1,33 @@
+import { gunzipSync } from "fflate";
 import { PsyError } from "../core/errors";
+
+function isGzipped(data: Uint8Array): boolean {
+    return data.length >= 2 && data[0] === 0x1f && data[1] === 0x8b;
+}
+
+function maybeGunzipSync(data: Uint8Array): Uint8Array {
+    if (!isGzipped(data)) return data;
+    const zlib = typeof process !== "undefined" && process.getBuiltinModule?.("node:zlib");
+    return zlib ? new Uint8Array(zlib.gunzipSync(data)) : gunzipSync(data);
+}
+
+async function decodeWasmResponse(response: Response, url: URL): Promise<Response | Uint8Array> {
+    if (!url.pathname.endsWith(".gz")) {
+        // wasm-bindgen calls instantiateStreaming and handles incorrect MIME types.
+        return response;
+    }
+    // If the server/CDN already sent Content-Encoding: gzip, fetch transparently decompressed the stream.
+    const encoding = response.headers?.get?.("content-encoding")?.toLowerCase() ?? "";
+    if (encoding.includes("gzip")) {
+        return response;
+    }
+    if (typeof DecompressionStream !== "undefined" && response.body) {
+        const stream = response.body.pipeThrough(new DecompressionStream("gzip"));
+        return new Response(stream, { headers: { "Content-Type": "application/wasm" } });
+    }
+    return maybeGunzipSync(new Uint8Array(await response.arrayBuffer()));
+}
+
 export function fileWasm(asset: () => URL) {
     let bytes: Uint8Array | undefined;
 
@@ -6,7 +35,7 @@ export function fileWasm(asset: () => URL) {
         if (bytes) return bytes;
         const url = asset();
         if (url.protocol === "file:" && typeof process !== "undefined" && process.getBuiltinModule) {
-            return bytes = process.getBuiltinModule("fs").readFileSync(url);
+            return bytes = maybeGunzipSync(process.getBuiltinModule("fs").readFileSync(url));
         }
         return undefined;
     }
@@ -17,12 +46,11 @@ export function fileWasm(asset: () => URL) {
         if (url.protocol === "file:" && typeof process !== "undefined" && process.versions?.node) {
             const moduleName = "node:fs/promises";
             const fs: typeof import("node:fs/promises") = await import(/* @vite-ignore */ moduleName);
-            return fs.readFile(url);
+            return maybeGunzipSync(await fs.readFile(url));
         }
         const response = await fetch(url);
         if (!response.ok) throw new PsyError("NETWORK_ERROR", `WASM download failed (${response.status}) at ${url.pathname}`);
-        // wasm-bindgen calls instantiateStreaming and handles incorrect MIME types.
-        return response;
+        return decodeWasmResponse(response, url);
     }
 
     return { getWasmBinary, preload };

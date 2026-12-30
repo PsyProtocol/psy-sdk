@@ -16,9 +16,10 @@ function digest(file: string): string {
 
 // Cargo tracks the complete dependency graph, including path dependencies,
 // build-script inputs and target settings. Cache only the bindgen step.
-function cargoWasm(cwd: string, env: NodeJS.ProcessEnv, cargoArgs: string[]): string {
+function cargoWasm(cwd: string, env: NodeJS.ProcessEnv, cargoArgs: string[], profile?: string): string {
+    const profileFlags = profile ? ["--profile", profile] : ["--release"];
     const output = execFileSync("cargo", [
-        "build", "--lib", "--target", "wasm32-unknown-unknown", "--release", ...cargoArgs,
+        "build", "--lib", "--target", "wasm32-unknown-unknown", ...profileFlags, ...cargoArgs,
         "--message-format=json-render-diagnostics",
     ], { cwd, env, encoding: "utf8", maxBuffer: 32 * 1024 * 1024, stdio: ["ignore", "pipe", "inherit"] });
     for (const line of output.trim().split("\n").reverse()) {
@@ -28,6 +29,44 @@ function cargoWasm(cwd: string, env: NodeJS.ProcessEnv, cargoArgs: string[]): st
         if (wasm) return wasm;
     }
     throw new Error(`Cargo produced no WASM in ${cwd}`);
+}
+
+export interface StagedNetworkWasm {
+    network: string;
+    wasm: Buffer;
+    glue: string;
+}
+
+/**
+ * Compile a prover WASM binary for a specific PSY_NETWORK stage in an isolated
+ * staging directory without overwriting the workspace's primary JS bindings.
+ */
+export function buildProverNetworkWasm(
+    root: string,
+    packageDir: string,
+    network: string,
+): StagedNetworkWasm {
+    const plan = planWasmPathRemap([root]);
+    const env = wasmPackEnvWithPathRemap({ ...process.env, PSY_NETWORK: network }, plan);
+    const profile = env.PSY_WASM_PROFILE || "wasm";
+    const cargoArgs = ["--locked"];
+    if (env.PSY_WASM_OFFLINE === "1") cargoArgs.push("--offline");
+    const cacheDir = path.dirname(wasmOutputPath(packageDir, ".cache/psy-wasm/prover-net.sha256"));
+    fs.mkdirSync(cacheDir, { recursive: true });
+    const stage = fs.mkdtempSync(path.join(cacheDir, `psy_prover-${network}-`));
+    try {
+        const packArgs = [
+            "build", "--target", "web", "--out-dir", stage, "--out-name", "psy_prover",
+            "--no-pack", "--profile", profile, "--no-opt", "--mode", "no-install", "--", ...cargoArgs,
+        ];
+        execFileSync("wasm-pack", packArgs, { cwd: root, env, stdio: "inherit" });
+        const wasm = fs.readFileSync(path.join(stage, "psy_prover_bg.wasm"));
+        assertWasmHasNoHostPaths(wasm, plan.forbiddenRoots);
+        const glue = fs.readFileSync(path.join(stage, "psy_prover.js"), "utf8");
+        return { network, wasm, glue };
+    } finally {
+        fs.rmSync(stage, { recursive: true, force: true });
+    }
 }
 
 export async function buildWebWasm(
@@ -54,13 +93,19 @@ export async function buildWebWasm(
     if (!process.env.SKIP_WASM_PACK) {
         const env = wasmPackEnvWithPathRemap(process.env, plan);
         const cwd = kind === "compiler" ? path.join(root, "psy-wasm") : root;
+        const profile = kind === "prover" && env.PSY_WASM_DEBUG !== "1"
+            ? (env.PSY_WASM_PROFILE || "wasm")
+            : undefined;
         const cargoArgs = ["--locked"];
+        if (env.PSY_WASM_OFFLINE === "1") cargoArgs.push("--offline");
         if (kind === "prover" && env.PSY_WASM_INCREMENTAL === "1") {
-            cargoArgs.push("--config", "profile.release.package.psy_rust_sdk.incremental=true");
+            const profName = profile ?? "release";
+            cargoArgs.push("--config", `profile.${profName}.package.psy_rust_sdk.incremental=true`);
         }
+        const profileFlags = profile ? ["--profile", profile] : ["--release"];
         const args = (outDir: string) => ["build", "--target", "web", "--out-dir", outDir, "--out-name", name,
-            "--no-pack", "--release", "--no-opt", "--mode", "no-install", "--", ...cargoArgs];
-        const raw = cargoWasm(cwd, env, cargoArgs);
+            "--no-pack", ...profileFlags, "--no-opt", "--mode", "no-install", "--", ...cargoArgs];
+        const raw = cargoWasm(cwd, env, cargoArgs, profile);
         const key = JSON.stringify([
             digest(raw), digest(path.join(cwd, "Cargo.toml")), args(dir), env.PSY_NETWORK,
             execFileSync("wasm-pack", ["--version"], { cwd, encoding: "utf8" }),

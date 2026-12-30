@@ -41,3 +41,25 @@ test("failed initialization can retry and embedded data round trips", async () =
     expect(init).toHaveBeenCalledTimes(2);
     expect(Array.from(source.getWasmBinary())).toEqual(Array.from(bytes));
 });
+
+test("preload transparently decompresses .wasm.gz responses for streaming instantiation", async () => {
+    const compressed = gzipSync(bytes);
+    const response = new Response(compressed, { headers: { "Content-Type": "application/gzip" } });
+    const fetch = jest.spyOn(globalThis, "fetch").mockResolvedValue(response);
+    try {
+        let received: Uint8Array | undefined;
+        const asyncInit = jest.fn(async ({ module_or_path }: { module_or_path: Response | Uint8Array }) => {
+            received = module_or_path instanceof Uint8Array
+                ? module_or_path
+                : new Uint8Array(await module_or_path.arrayBuffer());
+        });
+        const source = fileWasm(() => new URL("https://example.invalid/psy_prover.testnet.wasm.gz"));
+        const loader = wasmInitializer(source, asyncInit, jest.fn());
+        await loader.preload();
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(asyncInit).toHaveBeenCalledTimes(1);
+        expect(Array.from(received!)).toEqual(Array.from(bytes));
+    } finally {
+        fetch.mockRestore();
+    }
+});

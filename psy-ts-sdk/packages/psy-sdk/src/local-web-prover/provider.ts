@@ -2,7 +2,14 @@ import { PsyError } from "../core/errors";
 import { derivePublicKey } from "./identity";
 import { proveTraceJobs } from "../local-prover-rpc/jobs";
 import { WasmRpcServer, WasmPsyConfig, WasmPsyConfigBuilder, WasmConstants } from "./psy_prover";
-import { preloadProver } from "./init";
+import {
+    preloadProver,
+    DEFAULT_PROVER_NETWORK,
+    PROVER_NETWORK_MAGICS,
+    SUPPORTED_PROVER_NETWORKS,
+    getProverNetworkWasmUrl,
+    type ProverNetworkName,
+} from "./init";
 import { PrivateKey, PublicKey, QHashOut, U8Bytes } from "../core";
 import {
     ContractCallArgs,
@@ -34,6 +41,44 @@ import { PsyJSON } from "../utils/json";
 import { PsyNetworkConfig } from "../config";
 
 export { initWasmSync, preloadProver } from "./init";
+export {
+    DEFAULT_PROVER_NETWORK,
+    PROVER_NETWORK_MAGICS,
+    SUPPORTED_PROVER_NETWORKS,
+    type ProverNetworkName,
+};
+
+export function resolveProverNetworkFromMagic(magic: bigint | string): ProverNetworkName | undefined {
+    let parsed: bigint;
+    try {
+        parsed = parseNetworkMagic(magic);
+    } catch {
+        return undefined;
+    }
+    for (const network of SUPPORTED_PROVER_NETWORKS) {
+        if (parseNetworkMagic(PROVER_NETWORK_MAGICS[network]) === parsed) {
+            return network;
+        }
+    }
+    return undefined;
+}
+
+export function getProverWasmUrl(networkOrMagic?: ProverNetworkName | bigint | string): URL {
+    if (networkOrMagic === undefined) {
+        return getProverNetworkWasmUrl(DEFAULT_PROVER_NETWORK);
+    }
+    if (typeof networkOrMagic === "string" && (SUPPORTED_PROVER_NETWORKS as readonly string[]).includes(networkOrMagic)) {
+        return getProverNetworkWasmUrl(networkOrMagic as ProverNetworkName);
+    }
+    const matched = resolveProverNetworkFromMagic(networkOrMagic);
+    if (!matched) {
+        throw new PsyError(
+            "CHAIN_IDENTITY_MISMATCH",
+            `No bundled prover WASM matches network/magic '${String(networkOrMagic)}' (supported: ${SUPPORTED_PROVER_NETWORKS.join(", ")})`,
+        );
+    }
+    return getProverNetworkWasmUrl(matched);
+}
 
 const U64_MAX = (1n << 64n) - 1n;
 
@@ -131,7 +176,19 @@ export class PsyWasmWebProverProvider implements IPsyUserProverProvider {
 
     /** Only the compiled module is shared. Each server owns a Rust WalletSession. */
     private open(): Promise<WasmRpcServer> {
-        return this.server ??= preloadProver().then(() => {
+        return this.server ??= Promise.resolve().then(() => {
+            let targetUrl: URL | undefined;
+            try {
+                const parsed = PsyJSON.parse(this.config) as { magic?: unknown };
+                if (parsed?.magic !== undefined) {
+                    const matched = resolveProverNetworkFromMagic(parseNetworkMagic(parsed.magic));
+                    if (matched) targetUrl = getProverNetworkWasmUrl(matched);
+                }
+            } catch {
+                // Defer malformed config errors to assertConfigMatchesWasmMagic below.
+            }
+            return preloadProver(targetUrl);
+        }).then(() => {
             assertConfigMatchesWasmMagic(this.config);
             return new WasmRpcServer(this.config);
         }).catch(error => {

@@ -441,12 +441,16 @@ test("generates and executes PsyTokenContract bindings from psy-genesis/abi/PsyT
     const signer = require("@psy-protocol/psy-sdk").Signer.fromPublicKey("mock", provider);
     const genesisAbi = JSON.parse(fs.readFileSync(genesisAbiPath, "utf8"));
 
+    const tokenAddress = [0n, 0n, 0n, 0n, 0n, 0n, 0n, 0xabn];
+    const amount = [0n, 0n, 0n, 0n, 0n, 0n, 1n, 2n];
+    const recipient = [0n, 0n, 0n, 0n, 0n, 0n, 0xcdn, 3n];
+    const nonce = [0n, 0n, 0n, 0n, 0n, 0n, 0n, 42n];
     for (const contract of [
         new Contract(0, genesisAbi, signer, { checkpointId: 1, userId: 1 }),
         new PsyTokenContract(0, signer, { checkpointId: 1, userId: 1 }),
     ]) {
         assert.equal(await contract.note_count, 8589934595n);
-        await contract.withdraw(1n, 0xabn, 0x100000002n, 0xcd00000003n, 42n);
+        await contract.withdraw(1n, tokenAddress, amount, recipient, nonce);
     }
 
     assert.equal(calls.length, 2);
@@ -454,8 +458,10 @@ test("generates and executes PsyTokenContract bindings from psy-genesis/abi/PsyT
     assert.equal(calls[0].args.length, 33);
     assert.deepEqual(calls[0].args, calls[1].args);
     assert.equal(calls[0].args[0], 1n);
-    assert.deepEqual(calls[0].args.slice(1, 9), [0xabn, 0n, 0n, 0n, 0n, 0n, 0n, 0n]);
-    assert.deepEqual(calls[0].args.slice(9, 17), [2n, 1n, 0n, 0n, 0n, 0n, 0n, 0n]);
+    assert.deepEqual(calls[0].args.slice(1, 9), tokenAddress);
+    assert.deepEqual(calls[0].args.slice(9, 17), amount);
+    assert.deepEqual(calls[0].args.slice(17, 25), recipient);
+    assert.deepEqual(calls[0].args.slice(25, 33), nonce);
 });
 
 test("rejects unsafe ABI identifiers and sizes before writing SDK files", async (t) => {

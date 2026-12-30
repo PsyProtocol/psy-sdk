@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { compressWasm } from './scripts/brotli-cache.mjs';
 import resolve from '@rollup/plugin-node-resolve';
 import commonjs from '@rollup/plugin-commonjs';
@@ -54,12 +54,18 @@ export default {
                 this.emitFile({ type: 'asset', fileName: 'package.json', source: '{"type":"commonjs"}\n' });
                 await Promise.all(['prover', 'compiler'].map(async kind => {
                     const dir = `local-web-${kind}/generated`;
-                    const fileName = `${dir}/psy_${kind}_bg.wasm`;
-                    if (!existsSync(`src/${fileName}`)) return;
-                    const source = readFileSync(`src/${fileName}`);
-                    this.emitFile({ type: 'asset', fileName, source });
-                    const compressed = await compressWasm('.cache/psy-wasm', kind, source, wasmBrotliQuality);
-                    this.emitFile({ type: 'asset', fileName: fileName + '.br', source: compressed });
+                    const srcDir = `src/${dir}`;
+                    if (!existsSync(srcDir)) return;
+                    for (const entry of readdirSync(srcDir).sort()) {
+                        if (!entry.endsWith('.wasm') && !entry.endsWith('.wasm.gz')) continue;
+                        const fileName = `${dir}/${entry}`;
+                        const source = readFileSync(`src/${fileName}`);
+                        this.emitFile({ type: 'asset', fileName, source });
+                        if (entry.endsWith('.wasm')) {
+                            const compressed = await compressWasm('.cache/psy-wasm', kind, source, wasmBrotliQuality);
+                            this.emitFile({ type: 'asset', fileName: fileName + '.br', source: compressed });
+                        }
+                    }
                 }));
             }
         },

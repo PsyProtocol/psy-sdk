@@ -2,11 +2,22 @@ import { PsyWasmConstantsProvider, PsyWasmWebProverProvider } from "./provider";
 import { preloadProver } from "./init";
 import { WasmConstants, WasmRpcServer } from "./psy_prover";
 
+const LOCALHOST_MAGIC_HEX = "0x1337CF514544CF69";
 const TESTNET_MAGIC_HEX = "0x1337CF514544C169";
 const MAINNET_MAGIC_HEX = "0x1337CF514544C069";
 const TESTNET_MAGIC_DEC = BigInt(TESTNET_MAGIC_HEX).toString();
 
-jest.mock("./init", () => ({ preloadProver: jest.fn(async () => undefined) }));
+jest.mock("./init", () => ({
+    preloadProver: jest.fn(async () => undefined),
+    SUPPORTED_PROVER_NETWORKS: ["localhost", "mainnet", "testnet"] as const,
+    DEFAULT_PROVER_NETWORK: "testnet",
+    PROVER_NETWORK_MAGICS: {
+        localhost: "0x1337CF514544CF69",
+        mainnet: "0x1337CF514544C069",
+        testnet: "0x1337CF514544C169",
+    },
+    getProverNetworkWasmUrl: jest.fn((network: string) => new URL(`file:///mock/psy_prover.${network}.wasm.gz`)),
+}));
 jest.mock("./psy_prover", () => ({
     deriveBuiltinPublicKeyHash: jest.fn(() => "offline"),
     WasmConstants: {
@@ -77,6 +88,16 @@ test("testnet WASM rejects mainnet config before constructing WasmRpcServer and 
     await expect(missingMagic.ready()).rejects.toMatchObject({ code: "CHAIN_IDENTITY_MISMATCH" });
     expect(WasmRpcServer).toHaveBeenCalledTimes(before + 1);
     await missingMagic.destroy();
+});
+
+test("PsyWasmWebProverProvider selects matching network prover URL from config.magic", async () => {
+    jest.mocked(preloadProver).mockClear();
+    jest.mocked(WasmConstants.getAllConstants).mockReturnValue(`{"psy_network_magic": ${BigInt(LOCALHOST_MAGIC_HEX).toString()}}`);
+    const local = new PsyWasmWebProverProvider({ magic: LOCALHOST_MAGIC_HEX } as never);
+    await expect(local.ready()).resolves.toBeUndefined();
+    expect(preloadProver).toHaveBeenLastCalledWith(new URL("file:///mock/psy_prover.localhost.wasm.gz"));
+    await local.destroy();
+    jest.mocked(WasmConstants.getAllConstants).mockReturnValue(`{"psy_network_magic": ${TESTNET_MAGIC_DEC}}`);
 });
 
 test("empty storage layouts fail before building deployment circuits", async () => {
