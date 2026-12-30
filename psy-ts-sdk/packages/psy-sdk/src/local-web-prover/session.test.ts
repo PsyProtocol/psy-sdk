@@ -88,6 +88,35 @@ test("empty storage layouts fail before building deployment circuits", async () 
     await provider.destroy();
 });
 
+test("getDeployContractCmd invokes the authorized deploy export and rejects blank expectedPkHash", async () => {
+    const provider = new PsyWasmWebProverProvider({ magic: TESTNET_MAGIC_HEX } as never);
+    const preview = jest.fn(async () => "{}");
+    const authorized = jest.fn(async () => JSON.stringify({
+        deploy_contract: { deployer: 7 },
+        canonical_layout_verifier_fingerprint: ["1", "2", "3", "4"],
+        canonical_layout_proof: [9, 8, 7],
+    }));
+    await provider.runWasmServerCall(server => {
+        server.get_layout_aware_deploy_contract_cmd_json = preview;
+        server.get_authorized_deploy_contract_cmd_json = authorized;
+    });
+    const defs = [{ name: "set" }] as never;
+    const abi = { contract: { state: [{ name: "value" }] } };
+    await expect(provider.getDeployContractCmd(7n, defs, abi, "  "))
+        .rejects.toMatchObject({ code: "INVALID_ARGUMENT" });
+    expect(authorized).not.toHaveBeenCalled();
+    expect(preview).not.toHaveBeenCalled();
+
+    const pkHash = "0x" + "ab".repeat(32);
+    await expect(provider.getDeployContractCmd(7n, defs, abi, pkHash)).resolves.toMatchObject({
+        deploy_contract: { deployer: 7 },
+        canonical_layout_verifier_fingerprint: ["1", "2", "3", "4"],
+    });
+    expect(preview).not.toHaveBeenCalled();
+    expect(authorized).toHaveBeenCalledWith(7n, JSON.stringify(defs), JSON.stringify(abi), pkHash);
+    await provider.destroy();
+});
+
 test("optional remote scheduling and UPS start skip local server initialization", async () => {
     const remote = {
         prepareTraceProofSchedule: jest.fn(async () => "schedule"),

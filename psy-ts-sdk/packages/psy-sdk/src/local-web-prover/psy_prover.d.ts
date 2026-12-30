@@ -183,8 +183,18 @@ export class WasmRpcServer {
     exec_shield_claim_deposit_json(pk_hash: string, token_address_u32x8_json: string, l2_token_contract_id_json: string, amount_u32x8_json: string, source_chain_index: string, deposit_index: string, deposit_root_json: string, nullifier_hash_json: string, note_commitment_json: string, deposit_proof_bincode_b64: string, random0: string, random1: string, contract_id: string, deposit_proof_fingerprint_json?: string | null, deposit_checkpoint_id?: string | null): Promise<string>;
     generate_batch_claim_tx_trace_json(pk_hash: string, items_json: string): Promise<string>;
     generate_tx_trace_json(pk_hash: string, call_data_json: string): Promise<string>;
+    /**
+     * Builds a signed and `DeployContractAuthWrap`-authorized `QBCDeployContractV2`
+     * command accepted by coordinator-edge's `psy_deploy_contract` RPC.
+     */
+    get_authorized_deploy_contract_cmd_json(deployer: bigint, circuit_defs_json: string, abi_json: string, expected_pk_hash?: string | null): Promise<string>;
     get_builtin_public_key_hash(private_key: string, sign_type: string, fingerprint?: string | null): string;
     get_deploy_contract_cmd_json(deployer: bigint, circuit_defs_json: string): string;
+    /**
+     * Builds an unsigned layout-aware deployment preview (canonical layout proof only).
+     * Coordinator-edge requires the signed `DeployContractAuthWrap` command returned by
+     * `get_authorized_deploy_contract_cmd_json`.
+     */
     get_layout_aware_deploy_contract_cmd_json(deployer: bigint, circuit_defs_json: string, abi_json: string): Promise<string>;
     get_random_keypair_json(): Promise<string>;
     get_result(id_str: string): Uint8Array;
@@ -342,18 +352,14 @@ export interface InitOutput {
     readonly wasmconstants_coordinator_rpc_url: () => [number, number];
     readonly wasmconstants_coordinator_user_tree_height: () => number;
     readonly wasmconstants_current_network: () => [number, number];
-    readonly wasmconstants_deploy_contract_fee: () => bigint;
     readonly wasmconstants_getAllConstants: () => [number, number, number, number];
     readonly wasmconstants_global_contract_tree_height: () => number;
     readonly wasmconstants_group_realm_height: () => number;
-    readonly wasmconstants_guta_fee: () => bigint;
     readonly wasmconstants_native_currency: () => [number, number];
     readonly wasmconstants_native_currency_decimal: () => number;
     readonly wasmconstants_native_currency_name: () => [number, number];
-    readonly wasmconstants_psy_network_magic: () => bigint;
     readonly wasmconstants_realm_rpc_urls: () => [number, number];
     readonly wasmconstants_realm_user_tree_height: () => number;
-    readonly wasmconstants_users_per_realm: () => bigint;
     readonly wasmpsyconfig_builder: () => number;
     readonly wasmpsyconfig_currentNetworkName: (a: number) => [number, number];
     readonly wasmpsyconfig_getCurrentNetwork: (a: number) => [number, number, number, number];
@@ -380,6 +386,7 @@ export interface InitOutput {
     readonly wasmrpcserver_exec_shield_claim_deposit_json: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number, o: number, p: number, q: number, r: number, s: number, t: number, u: number, v: number, w: number, x: number, y: number, z: number, a1: number, b1: number, c1: number, d1: number, e1: number) => any;
     readonly wasmrpcserver_generate_batch_claim_tx_trace_json: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly wasmrpcserver_generate_tx_trace_json: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly wasmrpcserver_get_authorized_deploy_contract_cmd_json: (a: number, b: bigint, c: number, d: number, e: number, f: number, g: number, h: number) => any;
     readonly wasmrpcserver_get_builtin_public_key_hash: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
     readonly wasmrpcserver_get_deploy_contract_cmd_json: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
     readonly wasmrpcserver_get_layout_aware_deploy_contract_cmd_json: (a: number, b: bigint, c: number, d: number, e: number, f: number) => any;
@@ -416,12 +423,16 @@ export interface InitOutput {
     readonly wasmrpcserver_submit_endcap_job_json: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly wasmrpcserver_trace_proof_job_step_indices_json: (a: number, b: number, c: number) => [number, number, number, number];
     readonly wasmpsyconfigbuilder_new: () => number;
+    readonly wasmconstants_deploy_contract_fee: () => bigint;
     readonly wasmconstants_global_deposit_tree_height: () => number;
     readonly wasmconstants_global_user_event_tree_height: () => number;
     readonly wasmconstants_global_user_tree_height: () => number;
     readonly wasmconstants_global_withdrawal_tree_height: () => number;
+    readonly wasmconstants_guta_fee: () => bigint;
     readonly wasmconstants_max_contract_state_tree_height: () => number;
+    readonly wasmconstants_psy_network_magic: () => bigint;
     readonly wasmconstants_register_user_fee: () => bigint;
+    readonly wasmconstants_users_per_realm: () => bigint;
     readonly __wbg_intounderlyingsink_free: (a: number, b: number) => void;
     readonly intounderlyingsink_abort: (a: number, b: any) => any;
     readonly intounderlyingsink_close: (a: number) => any;

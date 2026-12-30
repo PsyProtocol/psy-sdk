@@ -522,7 +522,8 @@ export class PsyWasmWebProverProvider implements IPsyUserProverProvider {
     async getDeployContractCmd(
         deployer: bigint,
         circuitDefs: DPNFunctionCircuitDefinition[],
-        abi: unknown
+        abi: unknown,
+        expectedPkHash?: PublicKey,
     ): Promise<QBCDeployContractV2> {
         const state = (abi as { contract?: { state?: unknown } } | null)?.contract?.state;
         if (!Array.isArray(state) || !circuitDefs.length) {
@@ -530,10 +531,13 @@ export class PsyWasmWebProverProvider implements IPsyUserProverProvider {
         }
         // The local layout prover rejects empty layouts after building the circuits.
         if (!state.length) throw new PsyError("UNSUPPORTED_OPERATION", "Local deployment requires at least one storage field");
+        if (expectedPkHash !== undefined && expectedPkHash.trim().length === 0) {
+            throw new PsyError("INVALID_ARGUMENT", "Expected deployer public key hash must not be empty");
+        }
         const json = PsyJSON.stringify(circuitDefs);
         const abiJson = PsyJSON.stringify(abi);
         const resultJson = await this.runWasmServerCall((server) =>
-            server.get_layout_aware_deploy_contract_cmd_json(deployer, json, abiJson)
+            server.get_authorized_deploy_contract_cmd_json(deployer, json, abiJson, expectedPkHash)
         );
         return PsyJSON.parse(resultJson);
     }

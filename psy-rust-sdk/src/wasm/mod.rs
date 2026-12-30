@@ -3199,6 +3199,9 @@ impl WasmRpcServer {
             .map_err(|e| JsError::new(&format!("Serialize deploy contract cmd error: {}", e)))
     }
 
+    /// Builds an unsigned layout-aware deployment preview (canonical layout proof only).
+    /// Coordinator-edge requires the signed `DeployContractAuthWrap` command returned by
+    /// `get_authorized_deploy_contract_cmd_json`.
     #[wasm_bindgen]
     pub async fn get_layout_aware_deploy_contract_cmd_json(
         &self,
@@ -3216,6 +3219,27 @@ impl WasmRpcServer {
             .map_err(|e| JsError::new(&format!("Build layout-aware deploy command error: {}", e)))?;
         serde_json::to_string(&cmd)
             .map_err(|e| JsError::new(&format!("Serialize layout-aware deploy command error: {}", e)))
+    }
+
+    /// Builds a signed and `DeployContractAuthWrap`-authorized `QBCDeployContractV2`
+    /// command accepted by coordinator-edge's `psy_deploy_contract` RPC.
+    #[wasm_bindgen]
+    pub async fn get_authorized_deploy_contract_cmd_json(
+        &self,
+        deployer: u64,
+        circuit_defs_json: &str,
+        abi_json: &str,
+        expected_pk_hash: Option<String>,
+    ) -> Result<String, JsError> {
+        crate::deploy_contract_auth::build_authorized_deploy_contract_cmd(
+            &self.wallet_session,
+            deployer,
+            circuit_defs_json,
+            abi_json,
+            expected_pk_hash.as_deref(),
+        )
+        .await
+        .map_err(|e| JsError::new(&e))
     }
 
     // Test function

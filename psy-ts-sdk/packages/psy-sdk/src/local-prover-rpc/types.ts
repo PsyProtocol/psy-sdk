@@ -576,7 +576,12 @@ interface IPsyUserProverProvider {
     injectEthPersonalSignature(expectedPkHash: PublicKey, selectedEvmAddressHex: string, messageHex32: string, signatureHex65: string): Promise<PublicKey>;
 
     // Contract deployment
-    getDeployContractCmd(deployer: bigint, circuitDefs: DPNFunctionCircuitDefinition[], abi: unknown): Promise<QBCDeployContractV2>;
+    getDeployContractCmd(
+        deployer: bigint,
+        circuitDefs: DPNFunctionCircuitDefinition[],
+        abi: unknown,
+        expectedPkHash?: PublicKey,
+    ): Promise<QBCDeployContractV2>;
 
     // Signing and submission
     // getSigHash(networkMagic: bigint): Promise<QHashOut>;

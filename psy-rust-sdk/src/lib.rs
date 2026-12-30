@@ -10,6 +10,7 @@ pub mod wasm;
 
 /// Private-note checkpoint helpers shared by the WASM wallet flow and the
 /// native test suite (`is_checkpoint_observable`, `ensure_expected_private_note_root`).
+mod deploy_contract_auth;
 mod private_note_checkpoint;
 mod rpc_config_identity;
 

@@ -303,9 +303,10 @@ test("factory builds a layout-aware command for the connected user and submits o
     const factory = ContractFactory.fromCompileResult({ success: true, abi: token, compile_results: definitions }, wallet);
     assert.throws(() => new ContractFactory(token, [], wallet), { code: "INVALID_ARGUMENT" });
     await factory.getDeployTransaction();
-    assert.deepEqual(built, [[0n, definitions, token]]);
+    assert.deepEqual(built, [[0n, definitions, token, wallet.publicKey]]);
     assert.equal(sent.length, 0);
-    const next = factory.connect(await Wallet.fromPrivateKey("other", provider));
+    const nextWallet = await Wallet.fromPrivateKey("other", provider);
+    const next = factory.connect(nextWallet);
     const deployment = await next.deploy();
     assert.equal(deployment.contentHash, "de".repeat(32));
     provider.waitForDeployment = async hash => {
@@ -315,7 +316,7 @@ test("factory builds a layout-aware command for the connected user and submits o
     const contract = await deployment.waitForDeployment();
     assert.equal(contract.target, 1578n);
     assert.equal(contract.runner, next.runner);
-    assert.deepEqual(built[1], [2n, definitions, token]);
+    assert.deepEqual(built[1], [2n, definitions, token, nextWallet.publicKey]);
     assert.deepEqual(sent, [{ deploy_contract: {} }]);
     assert.equal(factory.attach(4).runner, wallet);
     assert.equal(next.attach(5).interface, next.interface);

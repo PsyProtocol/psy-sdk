@@ -172,7 +172,7 @@ export class Wallet extends Signer {
     async getDeployTransaction(definitions: DPNFunctionCircuitDefinition[], abi: unknown) {
         if (!definitions.length || abi == null) throw new PsyError("INVALID_ARGUMENT", "Deployment requires circuits and ABI");
         const id = await this.getUserId();
-        return (await this.getProver()).getDeployContractCmd(BigInt(id), definitions, abi);
+        return (await this.getProver()).getDeployContractCmd(BigInt(id), definitions, abi, this.publicKey);
     }
 
     async deployContract(definitions: DPNFunctionCircuitDefinition[], abi: unknown, signal?: AbortSignal) {
