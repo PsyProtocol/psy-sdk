@@ -446,10 +446,10 @@ export interface InitOutput {
     readonly intounderlyingsink_write: (a: number, b: number) => number;
     readonly intounderlyingsource_cancel: (a: number) => void;
     readonly intounderlyingsource_pull: (a: number, b: number) => number;
-    readonly __wasm_bindgen_func_elem_34235: (a: number, b: number, c: number, d: number) => void;
-    readonly __wasm_bindgen_func_elem_34240: (a: number, b: number, c: number, d: number) => void;
-    readonly __wasm_bindgen_func_elem_26613: (a: number, b: number, c: number) => void;
-    readonly __wasm_bindgen_func_elem_26381: (a: number, b: number) => void;
+    readonly __wasm_bindgen_func_elem_34307: (a: number, b: number, c: number, d: number) => void;
+    readonly __wasm_bindgen_func_elem_34312: (a: number, b: number, c: number, d: number) => void;
+    readonly __wasm_bindgen_func_elem_26719: (a: number, b: number, c: number) => void;
+    readonly __wasm_bindgen_func_elem_26487: (a: number, b: number) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number) => void;
