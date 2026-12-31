@@ -1,6 +1,6 @@
 import { describe, expect, test } from "@jest/globals";
 import { PsyError } from "../core/errors";
-import { psyFelt } from "./felt";
+import { bytes33ToPublicKeyFelts, psyFelt, publicKeyFeltsToBytes33 } from "./felt";
 
 const GOLDILOCKS_PRIME = BigInt("18446744069414584321");
 
@@ -27,5 +27,28 @@ describe("psyFelt", () => {
             expect(() => psyFelt(invalid)).toThrow(PsyError);
             expect(() => psyFelt(invalid)).toThrow(/Felt out of range/);
         }
+    });
+});
+
+describe("publicKeyFeltsToBytes33 / bytes33ToPublicKeyFelts", () => {
+    test("round-trips 33-byte compressed public key including non-zero byteOffset subarrays", () => {
+        const backing = new Uint8Array(40);
+        const keyBytes = backing.subarray(5, 38);
+        keyBytes[0] = 0x02;
+        for (let i = 1; i < 33; i++) {
+            keyBytes[i] = i;
+        }
+        const felts = bytes33ToPublicKeyFelts(keyBytes);
+        expect(felts).toHaveLength(9);
+        expect(felts[0]).toBe(2n);
+        const roundTripped = publicKeyFeltsToBytes33(felts);
+        expect(Array.from(roundTripped)).toEqual(Array.from(keyBytes));
+    });
+
+    test("rejects wrong lengths and out-of-range limbs", () => {
+        expect(() => bytes33ToPublicKeyFelts(new Uint8Array(32))).toThrow(PsyError);
+        expect(() => publicKeyFeltsToBytes33([2n, 1n])).toThrow(PsyError);
+        expect(() => publicKeyFeltsToBytes33([256n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n])).toThrow(PsyError);
+        expect(() => publicKeyFeltsToBytes33([2n, 0x100000000n, 0n, 0n, 0n, 0n, 0n, 0n, 0n])).toThrow(PsyError);
     });
 });

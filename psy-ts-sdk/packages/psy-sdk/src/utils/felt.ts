@@ -38,20 +38,34 @@ function hash256ToHashOut224(hashHex: string): IHashOut {
 }
 
 function publicKeyFeltsToBytes33(publicKey: SCNumberLike[]): Uint8Array {
+    if (publicKey.length !== 9) {
+        throw new PsyError("INVALID_ARGUMENT", `Expected 9 public key felts, got ${publicKey.length}`);
+    }
+    const prefix = BigInt(publicKey[0]);
+    if (prefix < 0n || prefix > 255n) {
+        throw new PsyError("INVALID_ARGUMENT", `Public key prefix out of uint8 range: ${prefix}`);
+    }
     const result = new Uint8Array(33);
-    result[0] = Number(publicKey[0]);
-    const dv = new DataView(result.buffer);
+    result[0] = Number(prefix);
+    const dv = new DataView(result.buffer, result.byteOffset, result.byteLength);
     for (let i = 1; i < 9; i++) {
-        dv.setUint32(i * 4 + 1, Number(publicKey[i]), true);
+        const limb = BigInt(publicKey[i]);
+        if (limb < 0n || limb > 0xffffffffn) {
+            throw new PsyError("INVALID_ARGUMENT", `Public key limb[${i}] out of uint32 range: ${limb}`);
+        }
+        dv.setUint32((i - 1) * 4 + 1, Number(limb), true);
     }
     return result;
 }
 function bytes33ToPublicKeyFelts(bytes: Uint8Array): bigint[] {
+    if (bytes.length !== 33) {
+        throw new PsyError("INVALID_ARGUMENT", `Expected 33 public key bytes, got ${bytes.length}`);
+    }
     const result: bigint[] = [BigInt(bytes[0])];
-    const dv = new DataView(bytes.buffer);
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
     for (let i = 1; i < 9; i++) {
-        result[i] = BigInt(dv.getUint32(i * 4 + 1, true));
+        result[i] = BigInt(dv.getUint32((i - 1) * 4 + 1, true));
     }
     return result;
 }
